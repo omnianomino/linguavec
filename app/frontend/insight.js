@@ -1,0 +1,765 @@
+/* LinguaVec Web — frontend/insight.js
+ * What the analysis pane says about the unit chosen on the toolbar, and the four 구문(syntax) views.
+ *  - pane(ctx): each unit is read through the unit one level down — 글 → 문단들, 문단 → 문장들, 문장 → 절과 구,
+ *    절 → 구, 구 → 단어, 단어 → 형태소, 형태소 → 그 형태소의 기능 — with notes on 형태론·통사론·의미론·화용론.
+ *  - coord / chunks / tree / attention: 병렬 구조, 성분, 성분 계층, 어텐션 관계 of one sentence.
+ *  - decorate(): marks the reader's words for the chosen syntax view; syntaxCard(): the same view in the pane.
+ * Everything is computed from the engine's analysis (rule based); nothing here calls a server.
+ */
+LV_FILE('frontend/insight.js', function (G) {
+  'use strict';
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const PUNCT = w => !w || w.pos === 'PUNCT' || w.pos === '부호';
+  const ROLE = { subject: '주어', predicate: '서술어', object: '목적어', complement: '보어', adverbial: '부사어', modifier: '수식어' };
+  const CL = { main: '주절', subordinate: '종속절', relative: '관계·관형절', coordinate: '대등절' };
+  const PH = { NP: '명사구', VP: '동사구', PP: '전치사구', ADJP: '형용사구', ADVP: '부사구', clause: '절' };
+  const PH_KO = { NP: '체언구', VP: '용언구', PP: '부사격 체언구', ADJP: '관형어구', ADVP: '부사구' };
+  const phName = (s, t) => (s.lang === 'ko' ? PH_KO[t] : PH[t]) || t;
+  const NUMS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫';
+  const memo = new WeakMap();
+  const cached = (s, key, f) => { let m = memo.get(s.words); if (!m) memo.set(s.words, m = {}); return m[key] || (m[key] = f()); };
+  const isKo = s => s.lang === 'ko';
+  const join = (s, a, b) => { let t = ''; for (let k = a; k < b; k++) { const w = s.words[k]; if (!w) break; t += (k > a && (typeof w.sp === 'boolean' ? w.sp : !PUNCT(w) || /^[(“‘]/.test(w.t)) ? ' ' : '') + w.t; } return t; };
+  const trimP = (s, a, b) => { while (b > a && PUNCT(s.words[b - 1])) b--; while (a < b && PUNCT(s.words[a])) a++; return [a, b]; };
+
+  /* ---------- discourse vocabulary (화용론) ---------- */
+  const MARK = {
+    en: { 대조: ['however', 'but', 'yet', 'although', 'though', 'whereas', 'nevertheless', 'nonetheless', 'in contrast', 'on the other hand', 'instead', 'conversely'],
+      인과: ['therefore', 'thus', 'hence', 'consequently', 'because', 'as a result', 'accordingly', 'so that'],
+      첨가: ['also', 'moreover', 'furthermore', 'in addition', 'additionally', 'besides', 'likewise', 'similarly'],
+      예시: ['for example', 'for instance', 'such as', 'e.g.', 'namely', 'in particular'],
+      요약: ['in conclusion', 'in sum', 'in summary', 'to summarize', 'overall', 'in short', 'to conclude'],
+      순서: ['first', 'firstly', 'second', 'secondly', 'third', 'next', 'then', 'finally', 'lastly'] },
+    ko: { 대조: ['그러나', '하지만', '반면', '그런데', '그렇지만', '오히려', '다만', '한편'],
+      인과: ['따라서', '그러므로', '그래서', '왜냐하면', '그리하여', '결국', '그 결과'],
+      첨가: ['또한', '게다가', '더구나', '아울러', '나아가', '뿐만 아니라'],
+      예시: ['예를 들어', '예컨대', '가령', '이를테면', '예를 들면'],
+      요약: ['요컨대', '결론적으로', '요약하면', '정리하면', '종합하면', '즉'],
+      순서: ['첫째', '둘째', '셋째', '먼저', '우선', '다음으로', '마지막으로'] },
+  };
+  const HEDGE = { en: ['may', 'might', 'could', 'possibly', 'perhaps', 'likely', 'suggest', 'suggests', 'appear', 'appears', 'seem', 'seems', 'tend to', 'tends to', 'somewhat', 'relatively', 'potentially', 'arguably', 'probably'],
+    ko: ['수 있', '것으로 보', '듯하', '것 같', '추정', '가능성', '아마', '다소', '어느 정도', '경향이'] };
+  const BOOST = { en: ['clearly', 'certainly', 'must', 'demonstrate', 'demonstrates', 'prove', 'proves', 'indeed', 'undoubtedly', 'definitely', 'always', 'never'],
+    ko: ['분명', '반드시', '확실', '명백', '틀림없', '결코', '당연'] };
+  const SELF = { en: /\b(i|we|my|our|us|me)\b/i, ko: /(^|\s)(나는|내가|저는|제가|우리|필자|본 연구)/ };
+  const hasW = (text, w) => new RegExp('(^|[^a-z])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z])', 'i').test(text);
+  const findMarks = (text, lang, list) => (lang === 'ko' ? list.ko : list.en).filter(w => lang === 'ko' ? text.includes(w) : hasW(text, w));
+  function markers(text, lang) {
+    const out = []; const L = MARK[lang === 'ko' ? 'ko' : 'en'];
+    for (const f in L) L[f].forEach(w => { if (lang === 'ko' ? text.includes(w) : hasW(text, w)) out.push({ f, w }); });
+    return out;
+  }
+  const opener = (s) => { const t = s.text.trim(); const L = MARK[isKo(s) ? 'ko' : 'en']; for (const f in L) for (const w of L[f]) if (isKo(s) ? t.startsWith(w) : new RegExp('^' + w.replace(/\./g, '\\.') + '\\b', 'i').test(t)) return { f, w }; return null; };
+
+  /* ---------- sentence-level facts ---------- */
+  function sentType(s) {
+    const t = s.text.trim(), w0 = s.words.find(w => !PUNCT(w));
+    if (/[?？]$/.test(t) || (isKo(s) && /(까|니|나요|는가|ㄴ가)\s*[.?]?$/.test(t))) return { k: '의문문', act: '질문' };
+    if (/!$/.test(t)) return { k: '감탄문', act: '감탄·강조' };
+    if (isKo(s) ? /(라|세요|십시오|시오|자|하라)\.?$/.test(t) : (w0 && (w0.pos === 'VERB' && (w0.lemma || '') === w0.t.toLowerCase() && !/ing$/i.test(w0.t)) || /^please\b/i.test(t))) return { k: isKo(s) && /자\.?$/.test(t) ? '청유문' : '명령문', act: '요청·지시' };
+    return { k: '평서문', act: '진술' };
+  }
+  function complexity(s) {
+    const t = s.clauses.map(c => c.type);
+    const coord = t.includes('coordinate'), emb = t.includes('subordinate') || t.includes('relative');
+    return s.clauses.length < 2 ? '단문' : coord && emb ? '혼성문 (대등 + 종속)' : coord ? '중문 (대등하게 이어진 문장)' : '복문 (안은·이어진 문장)';
+  }
+  function voice(s) {
+    if (isKo(s)) return s.words.some(w => w.role === 'predicate' && /(되|된|됐|되었|받았|받는|당하|어지|아지|여지)/.test(w.t)) ? '피동' : '능동';
+    for (const p of s.phrases) if (p.type === 'VP') {
+      const ws = s.words.slice(p.from, p.to);
+      if (ws.some(w => /^(is|am|are|was|were|be|been|being|get|gets|got)$/i.test(w.t)) && ws.some(w => w.pos === 'VERB' && /(ed|en|wn|ght|ung|ade|ilt|ept|ound)$/i.test(w.t))) return '수동태';
+    }
+    return '능동태';
+  }
+  function tenseMood(s) {
+    const out = [];
+    if (isKo(s)) {
+      const p = s.words.filter(w => w.role === 'predicate').map(w => w.t).join(' ');
+      if (/(었|았|였|했|됐)/.test(p)) out.push('과거'); else out.push('현재');
+      if (/겠/.test(p)) out.push('추측·의지(-겠-)');
+      if (/수 있|수 없/.test(s.text)) out.push('가능(-ㄹ 수 있다)');
+      if (/야 한|야 할|야만/.test(s.text)) out.push('당위(-어야 하다)');
+      if (/(않|못|없|아니|안 )/.test(s.text)) out.push('부정');
+      return out;
+    }
+    const low = s.words.map(w => w.t.toLowerCase());
+    const MOD = { will: '미래·의지', shall: '미래', would: '가정·공손', can: '능력·가능', could: '가능·추측', may: '추측·허가', might: '약한 추측', must: '의무·확신', should: '당위' };
+    const has = x => low.includes(x);
+    if (has('will') || has('shall')) out.push('미래');
+    else if (s.words.some(w => /^(was|were|did|had)$/i.test(w.t)) || s.words.some(w => w.role === 'predicate' && w.pos === 'VERB' && /ed$/i.test(w.t) && !s.words.slice(0, w.i).some(x => x.pos === 'AUX'))) out.push('과거');
+    else out.push('현재');
+    if (low.some((x, i) => /^(have|has|had)$/.test(x) && s.words[i + 1] && /(ed|en|wn)$/i.test(s.words[i + 1].t))) out.push('완료');
+    if (low.some((x, i) => /^(am|is|are|was|were)$/.test(x) && s.words[i + 1] && /ing$/i.test(s.words[i + 1].t))) out.push('진행');
+    for (const m in MOD) if (has(m)) out.push(m + ' — ' + MOD[m]);
+    if (low.some(x => /^(not|n't|never|no)$/.test(x))) out.push('부정');
+    return out;
+  }
+  const CONN_KO = { 면: '조건', 으면: '조건', 아서: '이유·원인', 어서: '이유·원인', 여서: '이유·원인', 니까: '이유', 으니까: '이유', 므로: '이유', 으므로: '이유', 기에: '이유', 고: '나열·순차', 며: '나열', 으며: '나열', 지만: '대조', 나: '대조', 으나: '대조', 는데: '배경·대조', 은데: '배경·대조', ㄴ데: '배경·대조', 도록: '목적·결과', 게: '결과', 려고: '의도', 으려고: '의도', 러: '목적', 다가: '전환', 거나: '선택', 든지: '선택', 어도: '양보', 아도: '양보', 더라도: '양보' };
+  const CONN_EN = { if: '조건', unless: '조건(부정)', provided: '조건', because: '이유', since: '이유·시간', as: '이유·시간·비교', when: '시간', whenever: '시간', while: '시간·대조', after: '시간', before: '시간', until: '시간', till: '시간', once: '시간·조건', although: '양보', though: '양보', whereas: '대조', whether: '간접의문', that: '내용(명사절)', who: '앞 명사 수식', whom: '앞 명사 수식', whose: '앞 명사 수식', which: '앞 명사 수식', where: '장소', and: '나열', or: '선택', but: '대조', so: '결과', yet: '대조', nor: '부정 나열' };
+  function clauseLink(s, c) {
+    if (isKo(s)) {
+      let k = c.to - 1; while (k > c.from && PUNCT(s.words[k])) k--;
+      const w = s.words[k];
+      if (c.type === 'relative') return { by: w && w.t, f: '뒤 명사를 꾸밈(관형절)' };
+      if (w && w.conn) return { by: '-' + w.conn, f: CONN_KO[w.conn] || '연결' };
+      return { by: null, f: c.type === 'main' ? '문장의 중심' : '' };
+    }
+    let k = c.from; while (k < c.to && PUNCT(s.words[k])) k++;
+    const w = s.words[k], l = w ? w.t.toLowerCase() : '';
+    if (c.type === 'main') return { by: null, f: '문장의 중심' };
+    if (CONN_EN[l]) return { by: w.t, f: c.type === 'relative' && l === 'that' ? '앞 명사 수식' : CONN_EN[l] };
+    return { by: null, f: c.type === 'relative' ? '앞 명사 수식' : c.type === 'coordinate' ? '대등 연결' : '' };
+  }
+  const SEM_ADP = { in: '장소·시간·범위', at: '장소·시점', on: '대상·장소', by: '행위자·수단', with: '도구·동반', to: '목표·방향', for: '목적·수혜자', from: '출발점·근거', of: '소속·부분', about: '주제', through: '경로·수단', into: '방향·변화' };
+  const SEM_JOSA = { 에서: '장소·출발점', 에게: '목표·수혜자', 께: '목표·수혜자', 에: '장소·시간·목표', 로: '도구·방향·자격', 으로: '도구·방향·자격', 와: '동반·비교', 과: '동반·비교', 처럼: '비유', 보다: '비교', 부터: '출발점', 까지: '도착점·범위', 로서: '자격', 으로서: '자격', 로써: '수단', 으로써: '수단' };
+  function semRole(s, ch) {
+    const w0 = s.words[ch.from], last = s.words[ch.to - 1], v = voice(s);
+    if (ch.role === 'subject') return /피동|수동/.test(v) ? '피동작주(당하는 대상)' : isKo(s) && last && last.jk === 't' ? '주제·행위주' : '행위주·경험주';
+    if (ch.role === 'object') return '대상(동작이 미치는 것)';
+    if (ch.role === 'complement') return '속성·상태';
+    if (ch.role === 'predicate') return '사건·상태';
+    if (ch.role === 'adverbial') {
+      if (isKo(s)) { const j = last && last.josa; return (j && SEM_JOSA[j]) || '상황(때·곳·방법)'; }
+      return SEM_ADP[(w0.t || '').toLowerCase()] || '상황(때·곳·방법)';
+    }
+    if (ch.role === 'modifier') return '한정·수식';
+    return '';
+  }
+
+  /* ---------- constituents (성분): runs of words with one role, per clause ---------- */
+  function chunks(s) {
+    return cached(s, 'chunks', () => {
+      const out = [];
+      s.clauses.forEach((c, ci) => {
+        let cur = null;
+        for (let k = c.from; k < c.to; k++) {
+          const w = s.words[k];
+          if (PUNCT(w)) { cur = null; continue; }
+          if (cur && cur.role === (w.role || null) && w.pos !== 'CCONJ' && w.pos !== '접속사') { cur.to = k + 1; continue; }
+          cur = { role: w.role || null, from: k, to: k + 1, cl: ci }; out.push(cur);
+        }
+      });
+      return out;
+    });
+  }
+
+  /* ---------- 병렬 구조 ---------- */
+  const SEP_EN = w => w && (w.t === ',' || w.pos === 'CCONJ');
+  const LIST_KO = new Set('및 또는 혹은 그리고 내지 또 이나 겸'.split(' '));
+  function coord(s) {
+    return cached(s, 'coord', () => {
+      const W = s.words, groups = [];
+      const ph = s.phrases.slice().sort((a, b) => a.from - b.from);
+      const clsOf = k => W[k] ? W[k].cls : -1;
+      if (isKo(s)) {
+        // 형태론과 통사론, 의미론: 와/과 · 쉼표 · 및 으로 이어진 체언들
+        const linkable = p => { const h = W[p.to - 1]; if (!h) return false; if (h.jk === 'c' || /^(와|과|이나|나|랑|이랑|하고)$/.test(h.josa || '')) return true; const nx = W[p.to]; return !h.josa && /^(명사|수사|대명사)$/.test(h.pos) && !!nx && (nx.t === ',' || nx.t === '·' || (nx.pos === '접속사' && LIST_KO.has(nx.t))); };
+        let cur = null;
+        for (let x = 0; x < ph.length; x++) {
+          const p = ph[x], q = ph[x + 1];
+          if (cur) { cur.items.push([p.from, p.to]); if (!linkable(p) || !q || q.type !== 'NP') { cur.role = p.role; cur = null; } else for (let k = p.to; k < q.from; k++) cur.conj.push(k); continue; }
+          if (linkable(p) && q && p.type === 'NP' && q.type === 'NP' && clsOf(p.from) === clsOf(q.from)) {
+            cur = { kind: 'NP', items: [[p.from, p.to]], conj: [], role: null }; groups.push(cur);
+            for (let k = p.to; k < q.from; k++) cur.conj.push(k);
+          }
+        }
+        groups.forEach(g => { if (!g.role) { const it = g.items[g.items.length - 1]; g.role = W[it[0]].role; } });
+        for (let i = 0; i + 1 < s.clauses.length; i++) {
+          const c = s.clauses[i];
+          if (c.type !== 'coordinate') continue;
+          // a conjunct carries the 관형절·종속절 that lead into it: "내가 산 사과는 달고 | 배는 시다"
+          let st = i; while (st > 0 && /relative|subordinate/.test(s.clauses[st - 1].type)) st--;
+          const g = { kind: 'clause', items: [trimP(s, s.clauses[st].from, c.to)], conj: [], role: null };
+          let cj = c, j = i;
+          for (;;) {
+            let k = cj.to - 1; while (k > cj.from && PUNCT(W[k])) k--; g.conj.push(k);
+            let m = j + 1; while (s.clauses[m + 1] && !/main|coordinate/.test(s.clauses[m].type)) m++;
+            g.items.push(trimP(s, s.clauses[j + 1].from, s.clauses[m].to));
+            j = m; cj = s.clauses[m];
+            if (cj.type !== 'coordinate' || !s.clauses[m + 1]) break;
+          }
+          groups.push(g); i = j;
+        }
+      } else {
+        const gapOf = (a, b) => { if (b <= a) return null; const seps = []; let conj = false; for (let k = a; k < b; k++) { if (!SEP_EN(W[k]) && !(W[k].pos === 'ADV' && /^(also|then)$/i.test(W[k].t))) return null; seps.push(k); if (W[k].pos === 'CCONJ') conj = true; } return { seps, conj }; };
+        const compat = (p, q) => p.type === q.type || (p.type === 'PP' && q.type === 'NP') || (p.type === 'ADJP' && q.type === 'NP') || (p.type === 'NP' && q.type === 'ADJP');
+        const itemOf = p => { let a = p.from; if (p.type === 'PP') a++; return [a, p.to]; };
+        // noun, adjective and prepositional phrases: "surveys, interviews, and diaries"
+        let cur = null;
+        for (let x = 0; x + 1 < ph.length; x++) {
+          const p = ph[x], q = ph[x + 1];
+          if (p.type === 'VP' || q.type === 'VP') { cur = null; continue; }
+          const gap = gapOf(p.to, q.from);
+          if (gap && gap.seps.length && compat(p, q) && clsOf(p.from) === clsOf(q.from)) {
+            if (!cur) { cur = { kind: p.type === 'PP' ? 'NP' : p.type, items: [itemOf(p)], conj: [], role: q.role || p.role, any: false }; groups.push(cur); }
+            cur.items.push([q.from, q.to]); cur.conj.push(...gap.seps); if (gap.conj) cur.any = true;
+          } else cur = null;
+        }
+        // verbs that share a subject: "read, annotate, and summarize articles", "process sequences and capture dependencies"
+        s.clauses.forEach(c => {
+          const vps = ph.filter(p => p.type === 'VP' && p.from >= c.from && p.to <= c.to);
+          let g = null;
+          for (let x = 0; x + 1 < vps.length; x++) {
+            const v = vps[x], u = vps[x + 1];
+            let k = u.from - 1; while (k > v.to && W[k].pos === 'ADV') k--;
+            const end = k; while (k >= v.to && SEP_EN(W[k])) k--;
+            if (end < v.to || k === end) { g = null; continue; }          // nothing joins them
+            const seps = []; let conj = false; for (let z = k + 1; z <= end; z++) { seps.push(z); if (W[z].pos === 'CCONJ') conj = true; }
+            if (!g) { g = { kind: 'VP', items: [[v.from, k + 1]], conj: [], role: 'predicate', any: false }; groups.push(g); }
+            else g.items[g.items.length - 1][1] = k + 1;
+            g.items.push([u.from, u.to]); g.conj.push(...seps); if (conj) g.any = true;
+            const nxt = vps[x + 2]; let stop = c.to; if (nxt) stop = nxt.from;
+            let e = stop; while (e > u.to && (PUNCT(W[e - 1]) || SEP_EN(W[e - 1]) || W[e - 1].pos === 'ADV')) e--;
+            g.items[g.items.length - 1][1] = Math.max(u.to, e);
+          }
+        });
+        for (let i = groups.length - 1; i >= 0; i--) if (!groups[i].any) groups.splice(i, 1);
+        // both … and, either … or, neither … nor, not only … but also
+        groups.forEach(g => { const a = g.items[0][0], b = W[a - 1], d = W[a]; [b, d].forEach(x => { if (x && /^(both|either|neither)$/i.test(x.t) && !g.conj.includes(x.i)) { g.conj.push(x.i); g.corr = x.t.toLowerCase(); if (x === d) g.items[0][0]++; } }); });
+        s.clauses.forEach((c, i) => {
+          if (c.type !== 'coordinate' || !i) return;
+          // the first conjunct is the nearest main or coordinate clause before it, with any relative or subordinate clause inside it
+          let k = i - 1; while (k > 0 && (s.clauses[k].type === 'relative' || s.clauses[k].type === 'subordinate')) k--;
+          const prev = s.clauses[k].type === 'relative' || s.clauses[k].type === 'subordinate' ? s.clauses[i - 1] : s.clauses[k];
+          let a = c.from; const conj = [];
+          while (a < c.to && (SEP_EN(W[a]) || PUNCT(W[a]))) { if (!PUNCT(W[a]) || W[a].t === ',') conj.push(a); a++; }
+          const last = groups[groups.length - 1];
+          let m = i; while (s.clauses[m + 1] && /relative|subordinate/.test(s.clauses[m + 1].type)) m++;   // and the clauses that hang off it: "they argue | that …"
+          const end = s.clauses[m].to;
+          if (last && last.kind === 'clause' && last.items[last.items.length - 1][1] >= prev.to - 1) { last.items.push(trimP(s, a, end)); last.conj.push(...conj); return; }
+          groups.push({ kind: 'clause', items: [trimP(s, prev.from, c.from), trimP(s, a, end)], conj, role: null });
+        });
+      }
+      groups.forEach((g, i) => { g.n = i; });
+      return groups;
+    });
+  }
+  const KIND = { NP: '명사(구)', VP: '서술어', ADJP: '형용사(구)', PP: '전치사구', ADVP: '부사(구)', clause: '절' };
+
+  /* ---------- 성분 구조와 계층: clause → 성분 → 구 → 단어 ---------- */
+  function tree(s) {
+    return cached(s, 'tree', () => {
+      const ch = chunks(s), ko = isKo(s);
+      const phIn = (a, b) => s.phrases.filter(p => p.from >= a && p.to <= b && p.to - p.from >= 1).sort((x, y) => x.from - y.from);
+      const chunkNode = c => {
+        const kids = phIn(c.from, c.to).filter(p => p.to - p.from > 1 || (ko && false)).map(p => ({ t: 'ph', label: p.type, from: p.from, to: p.to }));
+        return { t: 'ch', role: c.role, from: c.from, to: c.to, kids };
+      };
+      const main = { t: 'cl', type: 'main', kids: [], spans: [] }, root = [main];
+      let lastChunk = null, waiting = null, host = main;
+      s.clauses.forEach((c, ci) => {
+        const mine = ch.filter(x => x.cl === ci).map(chunkNode), node = { t: 'cl', type: c.type, kids: mine, spans: [[c.from, c.to]], link: clauseLink(s, c) };
+        if (c.type === 'main') { main.spans.push([c.from, c.to]); main.link = node.link; mine.forEach(k => { main.kids.push(k); if (waiting) { k.kids.unshift(waiting); waiting = null; } }); host = main; }
+        else if (c.type === 'relative') {
+          if (ko) waiting = node;                                   // 관형절 comes before the noun it modifies
+          else if (lastChunk) lastChunk.kids.push(node); else main.kids.push(node);
+        } else if (c.type === 'subordinate') { node.role = 'adverbial'; main.kids.push(node); }
+        else { root.push(node); host = node; }
+        if (c.type !== 'relative' || !ko) { const l = mine[mine.length - 1]; if (l) lastChunk = l; }
+        if (ko && c.type !== 'relative' && waiting && mine.length) { mine[0].kids.unshift(waiting); waiting = null; }
+      });
+      if (waiting) main.kids.push(waiting);
+      if (!main.kids.length && root.length > 1) root.shift();
+      return root;
+    });
+  }
+
+  /* ---------- 어텐션 관계 (rule-based estimate) ----------
+     Which other words a word "looks at": its head and dependents, the same word again, what a pronoun refers to,
+     its partners in a list, its phrase and clause, all weighed down with distance and turned into shares of 1
+     (softmax), like one attention head. It is an estimate from the analysis, not a neural network's weights. */
+  function heads(s) {
+    return cached(s, 'heads', () => {
+      const W = s.words, n = W.length, h = new Array(n).fill(-1), ko = isKo(s);
+      const clauseOf = k => s.clauses[W[k].cls] || s.clauses[0];
+      const predOf = c => { let best = -1; for (let k = c.from; k < c.to; k++) if (W[k].role === 'predicate' && !PUNCT(W[k])) { if (ko || W[k].pos === 'VERB' || best < 0) best = k; } return best; };
+      const preds = s.clauses.map(predOf);
+      // "The researcher [who …] explains": the piece of a main clause before an inner clause takes the main verb that comes after it
+      preds.forEach((p, i) => { if (p < 0 && s.clauses[i].type === 'main') { const j = s.clauses.findIndex((c, k) => k !== i && c.type === 'main' && preds[k] >= 0); if (j >= 0) preds[i] = preds[j]; } });
+      const mainPred = (() => { const i = s.clauses.findIndex(c => c.type === 'main'); return preds[i >= 0 ? i : 0]; })();
+      s.phrases.forEach(p => {
+        let head = p.to - 1;
+        if (!ko) { if (p.type === 'NP' || p.type === 'PP') { while (head > p.from && !/^(NOUN|PROPN|PRON|NUM)$/.test(W[head].pos)) head--; } if (p.type === 'VP') { head = p.from; for (let k = p.from; k < p.to; k++) if (W[k].pos === 'VERB') head = k; } }
+        for (let k = p.from; k < p.to; k++) if (k !== head && !PUNCT(W[k])) h[k] = head;
+        const ci = W[head] ? W[head].cls : 0, pr = preds[ci];
+        if (p.type !== 'VP' && pr >= 0 && pr !== head) h[head] = pr;
+        if (p.type === 'VP' && W[head] && W[head].cls >= 0 && head !== mainPred && head === preds[W[head].cls] && mainPred >= 0) h[head] = mainPred;
+      });
+      if (ko) W.forEach((w, k) => { if ((w.role === 'modifier' || w.pos === '관형사' || w.pos === '관형형') && h[k] < 0) { for (let j = k + 1; j < n; j++) if (/명사|대명사|수사/.test(W[j].pos)) { h[k] = j; break; } } });
+      W.forEach((w, k) => { if (h[k] < 0 && !PUNCT(w) && k !== mainPred) { const c = clauseOf(k), p = preds[s.clauses.indexOf(c)]; if (p >= 0 && p !== k) h[k] = p; } });
+      return h;
+    });
+  }
+  const PRON_EN = /^(it|its|they|them|their|this|these|those|he|she|him|her|his|which|who|that)$/i;
+  function attention(s) {
+    return cached(s, 'attn', () => {
+      const W = s.words, toks = W.map((w, k) => k).filter(k => !PUNCT(W[k])), h = heads(s), groups = coord(s), ko = isKo(s);
+      const grp = {}; groups.forEach(g => g.items.forEach(([a, b]) => { for (let k = a; k < b; k++) (grp[k] = grp[k] || []).push(g.n); }));
+      const phOf = {}; s.phrases.forEach((p, i) => { for (let k = p.from; k < p.to; k++) phOf[k] = i; });
+      const content = w => ko ? /명사|동사|형용사|서술격/.test(w.pos) : /^(NOUN|PROPN|VERB|ADJ|ADV|NUM)$/.test(w.pos);
+      const lem = w => (w.lemma || w.t).toLowerCase();
+      const ck = w => (s.clauses[w.cls] && s.clauses[w.cls].type === 'main' ? 'm' : w.cls);   // a main clause cut by an inner clause is still one clause
+      const M = toks.map(i => {
+        const wi = W[i];
+        const sc = toks.map(j => {
+          const wj = W[j]; let x = 0;
+          if (i === j) x += 1.1;
+          if (h[i] === j) x += 3; if (h[j] === i) x += 2.2;
+          if (i !== j && content(wi) && lem(wi) === lem(wj)) x += 2.2;
+          if (!ko && PRON_EN.test(wi.t) && j < i && /^(NOUN|PROPN)$/.test(wj.pos)) x += Math.max(0, 1.8 - (i - j) * 0.15);
+          if (grp[i] && grp[j] && i !== j && grp[i].some(g => grp[j].includes(g))) x += 1.4;
+          if (phOf[i] != null && phOf[i] === phOf[j] && i !== j) x += 0.9;
+          if (ck(wi) === ck(wj)) x += 0.5;
+          if (content(wj)) x += 0.35;
+          x -= 0.07 * Math.abs(i - j);
+          return x;
+        });
+        // a soft spread (temperature 1.4), so a few related words show, not one
+        const mx = Math.max(...sc), ex = sc.map(v => Math.exp((v - mx) / 1.4)), sum = ex.reduce((a, b) => a + b, 0);
+        return ex.map(v => v / sum);
+      });
+      return { toks, M };
+    });
+  }
+
+  /* the word a stretch of words leans on (its head). Korean is head-final; in English a verb heads a clause or
+     a verb phrase, a noun heads a noun phrase. want: 'n' (noun-like) or 'v' (verb-like) */
+  function spanHead(s, a, b, want) {
+    const W = s.words; let last = -1;
+    for (let k = a; k < b; k++) if (W[k] && !PUNCT(W[k])) last = k;
+    if (last < 0) return a;
+    if (isKo(s)) {
+      if (want === 'v') for (let k = b - 1; k >= a; k--) if (W[k] && W[k].role === 'predicate') return k;
+      return last;
+    }
+    // a verb heads a predicate; in "is perfect" / "are illustrative" the adjective does
+    const verb = () => { for (let k = a; k < b; k++) if (W[k] && W[k].pos === 'VERB') return k; for (let k = a; k < b; k++) if (W[k] && W[k].pos === 'ADJ' && /predicate|complement/.test(W[k].role || '')) return k; for (let k = a; k < b; k++) if (W[k] && W[k].role === 'predicate' && !PUNCT(W[k])) return k; return -1; };
+    const noun = () => { let n = -1; for (let k = a; k < b; k++) { const p = W[k] && W[k].pos; if (/^(NOUN|PROPN|PRON|NUM)$/.test(p)) n = k; else if (n >= 0 && /^(ADP|SCONJ|CCONJ|VERB|AUX|PUNCT)$/.test(p)) break; } return n; };
+    const first = want === 'v' ? verb() : noun(); if (first >= 0) return first;
+    const second = want === 'v' ? noun() : verb(); if (second >= 0) return second;
+    for (let k = a; k < b; k++) if (W[k] && /^(ADJ|ADV)$/.test(W[k].pos)) return k;
+    return last;
+  }
+
+  /* ---------- reader decoration for the syntax views ----------
+     tint(s, k) → { fg, bg } gives the colour of the category word k belongs to in the chosen view (품사 · 문장성분 ·
+     절 유형), so a list of nouns is framed in the noun colour, a pair of clauses in their clause colours. Without a
+     tint (보기 없음) each view keeps its own palette. */
+  const VARS = ['--sgc', '--sgb', '--pt', '--pc', '--rc', '--rb'];
+  function clear(root) {
+    root.querySelectorAll('.sgap').forEach(sp => sp.replaceWith(...sp.childNodes));
+    root.querySelectorAll('.w[data-sg],.w[data-cr],.w[data-px],.w[data-aw],[data-syc]').forEach(e => { delete e.dataset.sg; delete e.dataset.sb; delete e.dataset.sl; delete e.dataset.cr; delete e.dataset.px; delete e.dataset.aw; delete e.dataset.syc; VARS.forEach(v => e.style.removeProperty(v)); e.style.background = ''; e.removeAttribute('title'); });
+    root.querySelectorAll('.aw-on').forEach(e => e.classList.remove('aw-on'));
+  }
+  const paintVar = (e, fg, bg, col) => { if (!e || !col) return; e.style.setProperty(fg, col.fg); e.style.setProperty(bg, col.bg); e.dataset.syc = '1'; };
+  function decorate(root, doc, mode, tint) {
+    clear(root);
+    if (!doc || !mode || mode === 'attn') return;
+    const byId = {}; doc.sentences.forEach(s => byId[s.id] = s);
+    root.querySelectorAll('.s[data-sid]').forEach(se => {
+      const s = byId[se.dataset.sid]; if (!s) return;
+      const el = {}; se.querySelectorAll('.w[data-i]').forEach(e => el[e.dataset.i] = e);
+      const at = k => el[k], col = (a, b, want) => tint ? tint(s, spanHead(s, a, b, want)) : null;
+      if (mode === 'coord') coord(s).forEach(g => {
+        const tip = `${KIND[g.kind] || g.kind} 병렬${g.role ? ' · ' + ROLE[g.role] : ''} (${g.items.length}개)`;
+        let first = null;
+        g.items.forEach(([a, b], ii) => {
+          const c = col(a, b, g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v'); if (!ii) first = c;
+          const ks = []; for (let k = a; k < b; k++) if (at(k) && !PUNCT(s.words[k])) ks.push(k);
+          ks.forEach((k, x) => {
+            const e = at(k); e.dataset.sg = g.n % 6; e.dataset.sb = (x === 0 ? 's' : '') + (x === ks.length - 1 ? 'e' : ''); paintVar(e, '--sgc', '--sgb', c);
+            if (!x) { e.dataset.sl = NUMS[ii] || String(ii + 1); e.title = tip; }
+            // the space between two words of one item joins the frame, so the item reads as one piece
+            const t = x ? e.previousSibling : null;
+            if (t && t.nodeType === 3 && /^\s+$/.test(t.textContent) && t.previousSibling === at(ks[x - 1])) { const sp = document.createElement('span'); sp.className = 'sgap'; sp.dataset.sg = g.n % 6; paintVar(sp, '--sgc', '--sgb', c); t.replaceWith(sp); sp.appendChild(t); }
+          });
+        });
+        g.conj.forEach(k => { const e = at(k); if (e && !PUNCT(s.words[k])) { e.dataset.sg = g.n % 6; e.dataset.sb = 'c'; paintVar(e, '--sgc', '--sgb', first); } });
+      });
+      else if (mode === 'phrase') {
+        s.phrases.forEach(p => {
+          const c = tint ? tint(s, headWord(s, p)) : null;
+          if (s.lang === 'en' || s.px) { const e = at(p.from); const box = e && e.closest('.ph'); if (box && box.contains(at(p.to - 1) || e)) paintVar(box, '--pt', '--pc', c); return; }
+          for (let k = p.from; k < p.to; k++) { const e = at(k); if (e && !PUNCT(s.words[k])) { e.dataset.px = p.type; e.dataset.sb = (k === p.from ? 's' : '') + (k === p.to - 1 ? 'e' : ''); paintVar(e, '--pt', '--pc', c); } }
+        });
+      }
+      else if (mode === 'tree') chunks(s).forEach(c => { const t = col(c.from, c.to, c.role === 'predicate' ? 'v' : 'n'); for (let k = c.from; k < c.to; k++) { const e = at(k); if (!e) continue; e.dataset.cr = c.role || 'none'; if (k === c.from) e.dataset.sl = c.role ? ROLE[c.role] : '·'; e.dataset.sb = (k === c.from ? 's' : '') + (k === c.to - 1 ? 'e' : ''); paintVar(e, '--rc', '--rb', t); } });
+    });
+  }
+  /* attention of one word over its sentence, painted on the reader in the colours of the words it looks at */
+  function paintAttn(se, s, qi, tint) {
+    se.classList.remove('aw-on');
+    se.querySelectorAll('.w[data-i]').forEach(e => { e.style.background = ''; delete e.dataset.aw; });
+    if (qi == null) return;
+    const A = attention(s), r = A.toks.indexOf(qi); if (r < 0) return;
+    const row = A.M[r], mx = Math.max(...row.filter((v, j) => A.toks[j] !== qi)) || 1;
+    se.classList.add('aw-on');
+    A.toks.forEach((k, j) => {
+      const e = se.querySelector(`.w[data-i="${k}"]`); if (!e) return;
+      if (k === qi) { e.dataset.aw = 'q'; return; }
+      const v = row[j] / mx; e.dataset.aw = v > 0.5 ? 'hi' : v > 0.22 ? 'mid' : 'lo';
+      const c = tint && tint(s, k);
+      e.style.background = `color-mix(in srgb, ${c ? c.fg : 'var(--lv-red)'} ${Math.round(Math.pow(v, 0.8) * (c ? 48 : 62))}%, transparent)`;
+    });
+  }
+
+  /* ---------- 문장 사이 · 문단 사이 어텐션 (글 · 문단 단위) ----------
+     How much each sentence of a paragraph (or each paragraph of the text) leans on each other one: the content words
+     they share, a word at its start that points back ("This", "이러한"), a connective or summary marker, being next to
+     it — weighed and turned into shares of 1 (softmax), like one attention head over sentences instead of words. */
+  const REF_EN = /^(this|these|that|those|it|its|they|their|such|here)\b/i;
+  const REF_KO = /^(이|그|이러한|그러한|이런|그런|이와|그와|이는|이것|그것|이들|그들|이를|이에|이처럼|그처럼|이로써|이 같은|그 같은)(?=\s|$|[은는이가을를의에도])/;
+  const unitMemo = new WeakMap();
+  function sectionOf(doc, X) {
+    let sec = '';
+    return doc.paragraphs.map(p => { if (p.fig) return sec; if (p.heading) { const s = X.sentById(p.sids[0]); const m = s && SECTION.find(([re]) => re.test(s.text)); sec = m ? m[1] : ''; } return sec; });
+  }
+  function unitAttn(X, level) {
+    const doc = X.doc; let m = unitMemo.get(doc); if (!m) unitMemo.set(doc, m = {});
+    let items, pid = null, key;
+    if (level === 'doc') {
+      key = 'doc';
+      if (m[key]) return m[key];
+      const sec = sectionOf(doc, X);
+      items = doc.paragraphs.map((p, pi) => ({ p, pi })).filter(x => !x.p.fig && !x.p.heading).map(x => ({ id: x.pi, sents: x.p.sids.map(X.sentById).filter(s => s && !s.frag), sec: sec[x.pi] })).filter(x => x.sents.length);
+      items.forEach((it, i) => { it.label = '¶' + (i + 1); it.fn = it.sec || (i === 0 ? '도입' : i === items.length - 1 ? '마무리' : '전개'); });
+    } else {
+      pid = X.cur.pid != null ? X.cur.pid : 0; key = 'p' + pid;
+      if (m[key]) return m[key];
+      const P = doc.paragraphs[pid]; if (!P || P.fig) return null;
+      items = P.sids.map(X.sentById).filter(Boolean).map((s, i) => ({ id: s.id, sents: [s], label: String(i + 1) }));
+    }
+    const n = items.length;
+    items.forEach(it => {
+      it.v = vecOf(it.sents); it.keys = new Set(it.sents.flatMap(s => s.keys || []));
+      const f = it.sents[0], t = f.text.trim();
+      it.text = it.sents.map(s => s.text).join(' ');
+      it.ref = (isKo(f) ? REF_KO : REF_EN).exec(t); it.op = opener(f);
+    });
+    const idf = k => Math.log(1 + (doc.sentences.length || 1) / ((doc.df && doc.df[k]) || 1));
+    const word = level === 'doc' ? '문단' : '문장';
+    const why = items.map(() => new Array(n).fill(null)), M = items.map((a, i) => {
+      const sc = items.map((b, j) => {
+        if (i === j) return -Infinity;
+        let x = 0; const r = [];
+        const v = cos(a.v, b.v); x += 3.2 * v;
+        const shared = [...a.keys].filter(k => b.keys.has(k)).sort((p, q) => idf(q) - idf(p));
+        if (shared.length) { x += 0.55 * Math.min(3, shared.length); r.push({ k: 'w', t: shared.slice(0, 3).join(' · ') }); }
+        if (j === i - 1 && a.ref) { x += 1.6; r.push({ k: 'r', t: `‘${a.ref[1]}’ — 앞 ${word}을 가리킴` }); }
+        if (j === i - 1 && a.op && a.op.f !== '요약') { x += 1.0; r.push({ k: 'c', t: `‘${a.op.w}’ — 앞 ${word}과 ${a.op.f}` }); }
+        if (j < i && a.op && a.op.f === '요약') { x += 0.7; r.push({ k: 'c', t: `‘${a.op.w}’ — 앞 내용을 모음` }); }
+        if (j === i - 1) { x += 0.45; if (!r.length) r.push({ k: 'n', t: `바로 앞 ${word}` }); }
+        if (j === i + 1) { x += 0.25; if (!r.length) r.push({ k: 'n', t: `바로 다음 ${word}` }); }
+        if (!r.length && v > 0.12) r.push({ k: 'n', t: '어휘가 비슷함' });
+        x -= 0.06 * Math.abs(i - j);
+        why[i][j] = r;
+        return x;
+      });
+      if (n < 2) return sc.map(() => 0);
+      const mx = Math.max(...sc), ex = sc.map(v => v === -Infinity ? 0 : Math.exp((v - mx) / 0.9)), sum = ex.reduce((p, q) => p + q, 0) || 1;
+      return ex.map(v => v / sum);
+    });
+    const recv = items.map((x, j) => M.reduce((t, row) => t + row[j], 0));
+    const hub = n > 1 ? recv.indexOf(Math.max(...recv)) : 0;
+    return (m[key] = { level, pid, items, M, why, recv, hub, word });
+  }
+  /* the same attention on the reading page: the chosen sentence (or paragraph) is ringed, the others are tinted by
+     how much it looks at them, with the share on a small badge */
+  function paintUnits(root, X, level, q) {
+    root.querySelectorAll('[data-ua]').forEach(e => { delete e.dataset.ua; delete e.dataset.up; e.style.removeProperty('--uac'); e.style.removeProperty('--uab'); e.style.removeProperty('--ua'); });
+    root.querySelectorAll('.ua-p').forEach(e => e.classList.remove('ua-p'));
+    root.classList.remove('ua-on', 'ua-doc', 'ua-para');
+    if (!level || q == null || !X.doc) return;
+    if (level === 'para') { const s = X.sentById(q); if (!s) return; X = Object.assign({}, X, { cur: Object.assign({}, X.cur, { pid: s.p }) }); }
+    const A = unitAttn(X, level); if (!A || A.items.length < 2) return;
+    const qi = A.items.findIndex(it => it.id === q); if (qi < 0) return;
+    const row = A.M[qi], mx = Math.max(...row) || 1;
+    root.classList.add('ua-on', 'ua-' + level);
+    if (level === 'para') { const pe = root.querySelector(`.para[data-pid="${A.pid}"]`); pe && pe.classList.add('ua-p'); }
+    A.items.forEach((it, j) => {
+      const e = level === 'doc' ? root.querySelector(`.para[data-pid="${it.id}"]`) : root.querySelector(`.s[data-sid="${it.id}"]`);
+      if (!e) return;
+      if (j === qi) { e.dataset.ua = 'q'; e.dataset.up = level === 'doc' ? '고른 문단' : '고른 문장'; return; }
+      const v = row[j] / mx;
+      e.dataset.ua = v > 0.5 ? 'hi' : 'lo'; e.dataset.up = Math.round(row[j] * 100) + '%';
+      e.style.setProperty('--ua', v.toFixed(2));
+      e.style.setProperty('--uac', `color-mix(in srgb, var(--lv-red) ${Math.round(5 + Math.pow(v, 0.9) * (level === 'doc' ? 16 : 24))}%, transparent)`);
+      e.style.setProperty('--uab', `color-mix(in srgb, var(--lv-red) ${Math.round(30 + v * 70)}%, transparent)`);
+    });
+  }
+
+  /* ---------- pane pieces ---------- */
+  const lxRow = (k, cls, body) => body ? `<div class="lx-i"><span class="lx-t ${cls}">${k}</span><div class="lx-b">${body}</div></div>` : '';
+  const lx = (m, sy, se, pr) => `<div class="lx">${lxRow('형태론', 'mo', m)}${lxRow('통사론', 'sy', sy)}${lxRow('의미론', 'se', se)}${lxRow('화용론', 'pr', pr)}</div>`;
+  const head = (u, title, sub) => `<header class="ins-h"><span class="ins-u">${u}</span><div><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div></header>`;
+  const meter = (v, max) => `<i class="meter"><i style="width:${Math.max(3, Math.min(100, Math.round(v / (max || 1) * 100)))}%"></i></i>`;
+  const content = (s, w) => isKo(s) ? /명사|동사|형용사|서술격|부사/.test(w.pos) : /^(NOUN|PROPN|VERB|ADJ|ADV|NUM)$/.test(w.pos);
+  const realWords = s => s.words.filter(w => !PUNCT(w));
+  function morphCount(s) {
+    let n = 0, gram = 0, infl = 0, der = 0;
+    s.words.forEach(w => { if (PUNCT(w)) return; const m = w.m && w.m.length ? w.m : [{ p: '' }]; n += m.length; m.forEach(x => { if (/조사|어미|굴절/.test(x.p || '')) gram++; if (/굴절/.test(x.p || '')) infl++; if (/접미|접두/.test(x.p || '')) der++; }); });
+    return { n, gram, infl, der };
+  }
+  const keysOf = (doc, sents, n) => {
+    const tf = new Map(); sents.forEach(s => (s.keys || []).forEach(k => tf.set(k, (tf.get(k) || 0) + 1)));
+    const N = doc.sentences.length || 1;
+    return [...tf.entries()].map(([k, c]) => [k, c * Math.log(1 + N / ((doc.df && doc.df[k]) || 1))]).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
+  };
+  const vecOf = sents => { const v = {}; sents.forEach(s => { for (const k in s.vec) v[k] = (v[k] || 0) + s.vec[k]; }); let nn = 0; for (const k in v) nn += v[k] * v[k]; return { vec: v, norm: Math.sqrt(nn) || 1 }; };
+  const cos = (a, b) => { let d = 0; for (const k in a.vec) if (b.vec[k]) d += a.vec[k] * b.vec[k]; return d / (a.norm * b.norm); };
+  const SECTION = [[/introduction|서론|들어가며|머리말|배경|background/i, '도입'], [/method|방법|자료|data|design|절차/i, '방법'], [/result|결과|finding/i, '결과'], [/discussion|논의|고찰/i, '논의'], [/conclusion|결론|맺음말|나가며|summary|요약/i, '결론'], [/abstract|초록|요지/i, '초록'], [/literature|선행|이론|related/i, '이론·선행 연구']];
+  function stance(text, lang) { return { hedge: findMarks(text, lang, HEDGE), boost: findMarks(text, lang, BOOST), self: (lang === 'ko' ? SELF.ko : SELF.en).test(text) }; }
+  const attnLink = (X, w) => X.syn === 'attn' ? '' : `<button class="attn-go" data-do="syn" data-v="attn"><i></i><span><b>${w} 사이 어텐션 보기</b><small>어느 ${w}이 어느 ${w}을 되돌아보는지 선과 색으로</small></span><em>›</em></button>`;
+  const chipList = arr => arr.length ? arr.map(x => `<span class="tag">${esc(x)}</span>`).join(' ') : '<span class="muted">없음</span>';
+
+  /* 글: 문단 단위로 */
+  function paneDoc(X) {
+    const doc = X.doc, paras = doc.paragraphs.map((p, pi) => ({ p, pi, sents: p.sids.map(X.sentById).filter(Boolean) })).filter(x => !x.p.fig && x.sents.length);
+    const body = paras.filter(x => !x.p.heading), st = X.stats;
+    let section = '';
+    const rows = [];
+    paras.forEach((x, i) => {
+      if (x.p.heading) { const t = x.sents[0].text; const m = SECTION.find(([re]) => re.test(t)); section = m ? m[1] : ''; rows.push(`<div class="flow-h">${esc(t.slice(0, 60))}</div>`); return; }
+      const bi = body.indexOf(x), text = x.sents.map(s => s.text).join(' '), lang = x.sents[0].lang;
+      const mk = markers(text, lang).map(m => m.f);
+      let fn = section || (bi === 0 ? '도입' : bi === body.length - 1 ? '마무리' : '전개');
+      if (!section && mk.includes('요약') && bi > 0) fn = '마무리·요약'; else if (!section && mk.includes('예시') && bi > 0 && bi < body.length - 1) fn = '전개·예시'; else if (!section && mk.includes('대조') && bi > 0 && bi < body.length - 1) fn = '전개·대조';
+      const nx = body[bi + 1]; let link = '';
+      if (nx) { const v = cos(vecOf(x.sents), vecOf(nx.sents)); link = `<span class="link ${v >= 0.22 ? 'hi' : v >= 0.08 ? 'mid' : 'lo'}" title="다음 문단과의 어휘 유사도 ${v.toFixed(2)}">${v >= 0.22 ? '긴밀히 이어짐' : v >= 0.08 ? '이어짐' : '화제 전환'}</span>`; }
+      rows.push(`<button class="flow" data-do="goPara" data-p="${x.pi}"><span class="fn">${esc(fn)}</span><span class="pn">¶${bi + 1}</span><span class="ft">${esc(x.sents[0].text.slice(0, 64))}${x.sents[0].text.length > 64 ? '…' : ''}</span><span class="fk">${keysOf(doc, x.sents, 3).map(k => `<em>${esc(k)}</em>`).join('')}</span><span class="fs">문장 ${x.sents.length}</span>${meter(x.sents.length, Math.max(...body.map(b => b.sents.length)))}</button>${link}`);
+    });
+    // where the key words of the text appear, paragraph by paragraph
+    const top = (st.top || []).slice(0, 6).map(x => x[0]);
+    const grid = top.length && body.length > 1 ? `<div class="kgrid" style="--n:${body.length}">${top.map(k => `<span class="kg-k">${esc(k)}</span>${body.map(b => { const c = b.sents.reduce((a, s) => a + (s.keys || []).filter(x => x === k).length, 0); return `<i class="kg-c${c ? '' : ' z'}" style="--v:${Math.min(1, c / 3)}" title="¶${body.indexOf(b) + 1}: ${c}번"></i>`; }).join('')}`).join('')}</div>` : '';
+    const all = doc.sentences.filter(s => !s.frag && !s.heading), text = all.map(s => s.text).join(' '), lang = doc.lang;
+    const sc = stance(text, lang), mk = markers(text, lang), byF = {}; mk.forEach(m => byF[m.f] = (byF[m.f] || 0) + 1);
+    const pas = all.filter(s => /수동|피동/.test(voice(s))).length, q = all.filter(s => sentType(s).k === '의문문').length;
+    const avgLink = (() => { if (body.length < 2) return null; let t = 0; for (let i = 0; i + 1 < body.length; i++) t += cos(vecOf(body[i].sents), vecOf(body[i + 1].sents)); return t / (body.length - 1); })();
+    const cls = {}; all.forEach(s => s.clauses.forEach(c => cls[c.type] = (cls[c.type] || 0) + 1));
+    const pats = {}; all.forEach(s => { const p = (s.pattern || []).filter(Boolean)[0]; if (p) pats[p] = (pats[p] || 0) + 1; });
+    const posTop = Object.entries(st.posCount || {}).filter(([p]) => !/PUNCT|부호/.test(p)).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const genre = [sc.self ? (lang === 'ko' ? '필자·연구자가 드러나는' : '1인칭(we/I)으로 필자가 드러나는') : '필자를 드러내지 않는', sc.hedge.length > sc.boost.length ? '신중한(헤지가 많은) 주장' : sc.boost.length ? '단정적인 주장' : '중립적 서술', pas / (all.length || 1) > 0.25 ? '수동 표현이 잦은 학술 문체' : ''].filter(Boolean).join(' · ');
+    return head('글', '문단으로 나눠 읽기', `문단 ${body.length} · 문장 ${st.sentences} · 단어 ${st.words}`) + attnLink(X, '문단') +
+      `<div class="ins-b"><h4>문단 흐름 <small>눌러서 그 문단으로</small></h4><div class="flows">${rows.join('')}</div>${grid ? `<h4>핵심어가 나오는 문단</h4>${grid}` : ''}</div>` +
+      lx(`어휘 다양도(서로 다른 단어 ÷ 전체) <b>${st.words ? (st.unique / st.words).toFixed(2) : '—'}</b> · 많이 쓰인 품사 ${posTop.map(([p, c]) => `${esc(X.posName(p))} ${c}`).join(', ')}`,
+        `평균 문장 길이 <b>${st.avgLen.toFixed(1)}</b>단어 · 가장 긴 문장 ${st.longest}단어 · 절이 셋 이상인 문장 ${st.complex}개<br>절 유형 ${Object.entries(cls).map(([k, v]) => `${CL[k] || k} ${v}`).join(' · ')}${Object.keys(pats).length ? `<br>많이 쓰인 문형 ${Object.entries(pats).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, c]) => `<span class="tag">${esc(p)}</span>${c}`).join(' ')}` : ''}`,
+        `핵심어 ${chipList(top)}${avgLink != null ? `<br>이웃 문단 사이 어휘 연결 평균 <b>${avgLink.toFixed(2)}</b> — ${avgLink >= 0.2 ? '한 화제를 꾸준히 이어 감' : avgLink >= 0.08 ? '화제가 단계적으로 옮겨 감' : '문단마다 화제가 크게 바뀜'}` : ''}`,
+        `담화 표지 ${Object.keys(byF).length ? Object.entries(byF).map(([f, c]) => `${f} ${c}`).join(' · ') : '거의 없음'}<br>헤지 ${sc.hedge.length} · 확신 표현 ${sc.boost.length} · 의문문 ${q} · 수동 ${pas}문장<br><b>글의 성격</b> ${esc(genre)}`);
+  }
+
+  /* 문단: 문장 단위로 */
+  function paneParagraph(X) {
+    const doc = X.doc, pid = X.cur.pid != null ? X.cur.pid : 0, P = doc.paragraphs[pid];
+    if (!P) return '';
+    const sents = P.sids.map(X.sentById).filter(Boolean); if (!sents.length) return '';
+    const body = doc.paragraphs.filter(p => !p.fig && !p.heading), no = body.indexOf(P) + 1;
+    const n = sents.length, sim = sents.map((a, i) => n < 2 ? 0 : sents.reduce((t, b, j) => t + (i === j ? 0 : X.similarity(a, b)), 0) / (n - 1));
+    const central = n < 2 ? 0 : sim.indexOf(Math.max(...sim));
+    const shape = n < 3 ? '' : central === 0 ? '두괄식 — 중심 문장이 앞에' : central === n - 1 ? '미괄식 — 중심 문장이 끝에' : '중괄식 — 중심 문장이 가운데';
+    const text = sents.map(s => s.text).join(' '), lang = sents[0].lang;
+    const rows = sents.map((s, i) => {
+      const op = opener(s), t = sentType(s);
+      const role = i === central && n > 1 ? '중심 문장' : i === 0 ? '여는 문장' : i === n - 1 ? '맺는 문장' : '뒷받침';
+      return `<button class="srow${s.id === X.cur.sid ? ' on' : ''}" data-do="goSent" data-sid="${esc(s.id)}"><span class="sn">${i + 1}</span><span class="st">${esc(s.text.slice(0, 90))}${s.text.length > 90 ? '…' : ''}</span><span class="sm"><em class="${i === central && n > 1 ? 'key' : ''}">${role}</em>${t.k !== '평서문' ? `<em>${t.k}</em>` : ''}${op ? `<em class="mk">${esc(op.w)} · ${op.f}</em>` : ''}<em>${complexity(s).split(' ')[0]}</em><em>${esc((s.pattern || []).filter(Boolean)[0] || '—')}</em></span>${meter(realWords(s).length, Math.max(...sents.map(x => realWords(x).length)))}</button>`;
+    }).join('');
+    // lexical chains: content words carried from sentence to sentence (응집성)
+    const chains = {}; sents.forEach((s, i) => new Set(s.keys || []).forEach(k => (chains[k] = chains[k] || []).push(i + 1)));
+    const ch = Object.entries(chains).filter(([, v]) => v.length > 1).sort((a, b) => b[1].length - a[1].length).slice(0, 6);
+    const refs = sents.slice(1).filter(s => lang === 'ko' ? /^(이|그|이러한|그러한|이는|이것|그것|이들|이와)\s?/.test(s.text) : /^(this|these|that|those|it|they|such)\b/i.test(s.text)).length;
+    const words = sents.flatMap(realWords), posC = {}; words.forEach(w => posC[w.pos] = (posC[w.pos] || 0) + 1);
+    const sc = stance(text, lang), mk = markers(text, lang);
+    return head('문단', `¶${no || pid + 1} — 문장으로 나눠 읽기`, `문장 ${n}${shape ? ' · ' + shape : ''}`) + (n > 1 ? attnLink(X, '문장') : '') +
+      `<div class="ins-b"><div class="srows">${rows}</div>${ch.length ? `<h4>문장을 잇는 어휘 사슬 <small>같은 낱말이 이어지는 문장</small></h4><div class="chains">${ch.map(([k, v]) => `<span><b>${esc(k)}</b>${v.map(x => `<i>${x}</i>`).join('→')}</span>`).join('')}</div>` : ''}</div>` +
+      lx(`내용어 비율 <b>${words.length ? Math.round(words.filter(w => content(sents[0], w)).length / words.length * 100) : 0}%</b> · ${Object.entries(posC).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([p, c]) => `${esc(X.posName(p))} ${c}`).join(', ')}`,
+        `평균 ${(words.length / n).toFixed(1)}단어 · ${Object.entries(sents.map(s => complexity(s).split(' ')[0]).reduce((a, k) => (a[k] = (a[k] || 0) + 1, a), {})).map(([k, v]) => `${k} ${v}`).join(' · ')}`,
+        `문단 핵심어 ${chipList(keysOf(doc, sents, 5))}<br>중심 문장 ${central + 1}번 — 다른 문장들과 어휘를 가장 많이 나눔`,
+        `연결 표지 ${mk.length ? mk.map(m => `<span class="tag">${esc(m.w)}</span>${m.f}`).join(' ') : '없음'} · 앞 문장을 가리키는 지시어로 시작 ${refs}문장<br>헤지 ${chipList(sc.hedge)} · 확신 ${chipList(sc.boost)}`);
+  }
+
+  /* 문장: 절과 구로 */
+  function paneSentence(X, s) {
+    const ch = chunks(s), t = sentType(s), mc = morphCount(s), sc = stance(s.text, s.lang), groups = coord(s);
+    // a main clause cut in two by a clause inside it ("The researcher [who …] explains …") is one row: "The researcher … explains …"
+    const rows = []; s.clauses.forEach((c, i) => {
+      const k = rows.length - 1;
+      let back = k; while (back >= 0 && rows[back].c.type === 'relative') back--;
+      if (c.type === 'main' && back >= 0 && back < k && rows[back].c.type === 'main') { rows[back].parts.push([c.from, c.to]); rows[back].pat.push(s.pattern && s.pattern[i]); return; }
+      rows.push({ c, i, parts: [[c.from, c.to]], pat: [s.pattern && s.pattern[i]] });
+    });
+    const cls = rows.map(({ c, parts, pat }) => { const l = clauseLink(s, c); return `<div class="clrow" style="--k:var(--k-${c.type})"><b>${CL[c.type] || c.type}</b><span>${esc(parts.map(([a, b]) => join(s, a, b)).join(' … '))}</span><small>${l.by ? `<em>${esc(l.by)}</em> ` : ''}${esc(l.f || '')}${pat.filter(Boolean).length ? ` · ${esc(pat.filter(Boolean).join('-'))}` : ''}</small></div>`; }).join('');
+    const phs = s.phrases.slice().sort((a, b) => a.from - b.from).map(p => `<span class="phc" data-k="${esc(p.type)}"><small>${esc(p.type)}${p.role ? ' · ' + ROLE[p.role] : ''}</small>${esc(join(s, p.from, p.to))}</span>`).join('');
+    const args = ch.filter(c => c.role && c.role !== 'modifier').map(c => `<span class="tag" style="background:var(--r-${c.role})">${ROLE[c.role]}</span> ${esc(join(s, c.from, c.to))} <small class="muted">${esc(semRole(s, c))}</small>`).join('<br>');
+    const topic = isKo(s) ? s.words.find(w => w.jk === 't') : ch.find(c => c.role === 'subject');
+    const last = [...ch].reverse().find(c => c.role && c.role !== 'predicate' && c.role !== 'modifier');
+    const op = opener(s);
+    return head('문장', '절과 구로 나눠 읽기', `${t.k} · ${complexity(s)} · 문형 ${esc((s.pattern || []).filter(Boolean).join(' / ') || '—')}`) +
+      `<div class="ins-b"><h4>절 구성</h4><div class="cllist">${cls}</div><h4>구 구성</h4><div class="phlist">${phs || '<span class="muted">—</span>'}</div></div>` +
+      lx(`형태소 ${mc.n}개 · ${isKo(s) ? `조사·어미 ${mc.gram}개` : `굴절 ${mc.infl} · 파생 ${mc.der}`} · 실질 ${mc.n - mc.gram} : 형식 ${mc.gram}`,
+        `${voice(s)} · ${tenseMood(s).map(esc).join(' · ')}${groups.length ? `<br>병렬 ${groups.map(g => `${KIND[g.kind]} ${g.items.length}개`).join(', ')}` : ''}`,
+        args || '<span class="muted">성분을 찾지 못했습니다</span>',
+        `화행 <b>${t.act}</b>${topic ? ` · 주제 <b>${esc(isKo(s) ? topic.t : join(s, topic.from, topic.to))}</b>` : ''}${last ? ` · 끝 초점(새 정보) <b>${esc(join(s, last.from, last.to))}</b>` : ''}${op ? `<br>여는 표지 <span class="tag">${esc(op.w)}</span> ${op.f}` : ''}${sc.hedge.length || sc.boost.length ? `<br>헤지 ${chipList(sc.hedge)} · 확신 ${chipList(sc.boost)}` : ''}`);
+  }
+
+  /* 절: 구로 */
+  function paneClause(X, s) {
+    const wi = X.cur.wi, ci = wi != null && s.words[wi] && s.words[wi].cls >= 0 ? s.words[wi].cls : Math.max(0, s.clauses.findIndex(c => c.type === 'main'));
+    const c = s.clauses[ci]; if (!c) return '';
+    const l = clauseLink(s, c), phs = s.phrases.filter(p => p.from >= c.from && p.to <= c.to).sort((a, b) => a.from - b.from);
+    const ch = chunks(s).filter(x => x.cl === ci), pred = ch.find(x => x.role === 'predicate');
+    const rows = phs.map(p => { const hd = headWord(s, p); return `<div class="phrow"><span class="phc" data-k="${esc(p.type)}"><small>${esc(phName(s, p.type))}</small>${esc(join(s, p.from, p.to))}</span><span class="muted">${p.role ? ROLE[p.role] : ''}${hd != null ? ` · 핵 <b>${esc(s.words[hd].t)}</b>` : ''}</span></div>`; }).join('');
+    const mc = morphCount({ words: s.words.slice(c.from, c.to), lang: s.lang });
+    return head('절', `${CL[c.type]} — 구로 나눠 읽기`, `${ci + 1}/${s.clauses.length}번째 절${l.by ? ' · 이음말 ' + esc(l.by) : ''}`) +
+      `<div class="ins-b"><p class="quote sm">${esc(join(s, c.from, c.to))}</p><div class="phrows">${rows || '<span class="muted">—</span>'}</div></div>` +
+      lx(`형태소 ${mc.n}개 · ${isKo(s) ? `조사·어미 ${mc.gram}` : `굴절 ${mc.infl}`}`,
+        `${s.pattern && s.pattern[ci] ? `문형 <b>${esc(s.pattern[ci])}</b> · ` : ''}${pred ? `서술어 <b>${esc(join(s, pred.from, pred.to))}</b>가 ${ch.filter(x => x.role && x.role !== 'predicate' && x.role !== 'modifier').map(x => ROLE[x.role]).join('·') || '다른 성분 없이'}를 거느림` : '서술어 없음(명사구 조각)'}`,
+        ch.filter(x => x.role && x.role !== 'modifier' && x.role !== 'predicate').map(x => `${esc(join(s, x.from, x.to))} → ${esc(semRole(s, x))}`).join('<br>') || '—',
+        `이 절의 기능: <b>${esc(l.f || CL[c.type])}</b>${c.type !== 'main' ? ' — 주절의 내용을 ' + (c.type === 'relative' ? '한정함' : c.type === 'coordinate' ? '대등하게 보탬' : '조건·때·이유 등으로 둘러쌈') : ''}`);
+  }
+  function headWord(s, p) {
+    const W = s.words; let h = p.to - 1;
+    if (isKo(s)) return h;
+    if (p.type === 'NP' || p.type === 'PP') { while (h > p.from && !/^(NOUN|PROPN|PRON|NUM)$/.test(W[h].pos)) h--; return h; }
+    if (p.type === 'VP') { let v = null; for (let k = p.from; k < p.to; k++) if (W[k].pos === 'VERB') v = k; return v != null ? v : p.from; }
+    return h;
+  }
+
+  /* 구: 단어로 */
+  function panePhrase(X, s) {
+    const wi = X.cur.wi, ph = s.phrases.slice().sort((a, b) => a.from - b.from);
+    const p = (wi != null && ph.find(x => wi >= x.from && wi < x.to)) || ph[0]; if (!p) return '';
+    const hd = headWord(s, p), W = s.words;
+    const fn = k => { const w = W[k]; if (k === hd) return '핵(head)'; if (isKo(s)) return w.jk === 'g' || /관형/.test(w.pos) ? '수식(관형어)' : '앞 체언'; if (/^(DET)$/.test(w.pos)) return '한정사'; if (/^(ADJ|NUM)$/.test(w.pos)) return '수식어'; if (w.pos === 'ADP') return '전치사(관계 표시)'; if (w.pos === 'AUX') return '조동사(시제·양태)'; if (w.pos === 'PART') return '불변화사'; if (w.pos === 'ADV') return '부사(수식)'; if (/^(NOUN|PROPN)$/.test(w.pos) && k < hd) return '명사 수식어'; return k > hd ? '보충어' : '수식어'; };
+    const rows = []; for (let k = p.from; k < p.to; k++) { const w = W[k]; if (PUNCT(w)) continue; rows.push(`<div class="wrow${k === hd ? ' hd' : ''}"><b>${esc(w.t)}</b><span class="tag">${esc(X.posName(w.pos))}</span><span class="muted">${fn(k)}</span>${w.m && w.m.length > 1 ? `<small>${w.m.map(m => esc(m.t)).join('+')}</small>` : ''}</div>`); }
+    const g = coord(s).find(x => x.items.some(([a, b]) => p.from < b && p.to > a));
+    const dict = !isKo(s) && hd != null ? X.dictOf(s, W[hd]) : [];
+    return head('구', `${phName(s, p.type)} — 단어로 나눠 읽기`, `${p.role ? ROLE[p.role] + ' 자리' : ''}${hd != null ? ' · 핵 ' + esc(W[hd].t) : ''}`) +
+      `<div class="ins-b"><p class="quote sm">${esc(join(s, p.from, p.to))}</p><div class="wrows">${rows.join('')}</div></div>` +
+      lx(`단어 ${rows.length}개 · 형태소 ${morphCount({ words: W.slice(p.from, p.to), lang: s.lang }).n}개`,
+        `${phName(s, p.type)}의 핵은 ${hd != null ? `<b>${esc(W[hd].t)}</b>(${esc(X.posName(W[hd].pos))})` : '—'} — 구 전체가 ${p.role ? `<b>${ROLE[p.role]}</b> 구실` : '문장 안에서 한 덩어리'}${g ? `<br>병렬: ${g.items.length}개 항목 가운데 하나` : ''}`,
+        dict.length ? `핵의 뜻 ${dict.slice(0, 3).map(d => `<small>${esc(d.pos)}</small> ${esc(d.ko)}`).join(' · ')}` : p.role ? semRole(s, { role: p.role, from: p.from, to: p.to }) : '',
+        '');
+  }
+
+  /* 단어: 형태소로 · 형태소: 기능으로 */
+  const MKIND = p => /조사/.test(p) ? ['의존', '형식', '문법 관계 표시'] : /어미/.test(p) ? ['의존', '형식', '활용(시제·연결·종결)'] : /굴절/.test(p) ? ['의존', '형식', '수·시제 등 굴절'] : /접미|접두/.test(p) ? ['의존', '형식(파생)', '새 단어를 만듦'] : /어근/.test(p) ? ['자립/의존', '실질', '단어의 중심 뜻'] : /동사|형용사/.test(p) ? ['의존(어간)', '실질', '동작·상태'] : ['자립', '실질', '사물·개념'];
+  const MFUNC = { 주격조사: '앞말이 주어임을 표시', 목적격조사: '앞말이 목적어임을 표시', 관형격조사: '뒤 명사를 꾸밈(소유·소속)', 부사격조사: '때·곳·방향·도구 등 부사어로 만듦', 보조사: '대조·첨가·한정 등 뜻을 더함', 접속조사: '두 말을 대등하게 이음', 보격조사: '앞말이 보어임을 표시', 서술격조사: '체언을 서술어로 만듦(이다)', 선어말어미: '시제·높임·추측(-었-, -시-, -겠-)', 종결어미: '문장을 끝맺고 문장 유형을 정함', 연결어미: '절과 절을 이음', 명사형어미: '용언을 명사처럼 쓰게 함', 관형사형어미: '용언을 관형어로 만듦', 굴절: '복수·시제·3인칭 등 문법 정보', 어근: '단어의 핵심 의미', 접두: '앞에 붙어 뜻을 더함', 접미: '뒤에 붙어 품사·뜻을 바꿈' };
+  function morphRows(w, X) {
+    const m = w.m && w.m.length ? w.m : [{ t: w.t, p: X.posName(w.pos) }];
+    return m.map(x => { const lab = x.l || x.p || '', k = MKIND(lab); const f = MFUNC[lab] || Object.keys(MFUNC).filter(n => lab.includes(n)).map(n => MFUNC[n])[0] || k[2]; return `<div class="mrow"><b>${esc(x.t)}</b><span class="tag">${esc(lab)}</span><small>${k[0]} · ${k[1]}</small><span class="muted">${esc(f)}</span></div>`; }).join('');
+  }
+  function paneWord(X, s, unit) {
+    const wi = X.cur.wi; if (wi == null || !s.words[wi]) return head(unit === 'morph' ? '형태소' : '단어', '본문에서 단어를 누르세요', '단어를 고르면 그 짜임을 보여 줍니다');
+    const w = s.words[wi], m = w.m && w.m.length ? w.m : [];
+    const ph = s.phrases.find(p => wi >= p.from && wi < p.to), c = s.clauses[w.cls];
+    const deix = isKo(s) ? /^(이|그|저|여기|거기|저기|지금|오늘|어제|내일|우리|나|너)/.test(w.t) && /대명사|관형사/.test(w.pos) : /^(this|that|these|those|here|there|now|then|today|we|i|you)$/i.test(w.t);
+    const lw = (w.t || '').toLowerCase(), disc = Object.entries(MARK[isKo(s) ? 'ko' : 'en']).find(([, l]) => l.includes(lw) || l.includes(w.t));
+    const hedge = (isKo(s) ? HEDGE.ko : HEDGE.en).some(h => h === lw), boost = (isKo(s) ? BOOST.ko : BOOST.en).some(h => h === lw);
+    const prag = [deix ? '직시 표현 — 말하는 이·때·곳에 기대어 뜻이 정해짐' : '', disc ? `담화 표지(${disc[0]})` : '', hedge ? '헤지 — 주장을 누그러뜨림' : '', boost ? '확신 표현 — 주장을 강하게 함' : ''].filter(Boolean).join('<br>');
+    if (unit === 'morph') return head('형태소', `“${esc(w.t)}” — 형태소별 기능`, `${m.length || 1}개 형태소 · ${esc(X.posName(w.pos))}`) +
+      `<div class="ins-b"><div class="mrows">${morphRows(w, X)}</div></div>` +
+      lx(`${m.length > 1 ? `${m.map(x => esc(x.t)).join(' + ')} — ${isKo(s) ? '어간·체언에 조사·어미가 붙은 교착' : '어근에 접사·굴절이 붙음'}` : '더 나누지 않는 한 형태소'}`,
+        `${w.role ? `이 형태가 만드는 성분: <b>${ROLE[w.role]}</b>` : ''}${isKo(s) && w.josa ? ` · 조사 <b>${esc(w.josa)}</b>` : ''}`, '', '');
+    const dict = X.dictOf(s, w);
+    return head('단어', `“${esc(w.t)}” — 형태소로 나눠 읽기`, `${esc(X.posName(w.pos))}${w.role ? ' · ' + ROLE[w.role] : ''}${w.lemma && w.lemma !== lw ? ' · 기본형 ' + esc(w.lemma) : ''}`) +
+      `<div class="ins-b"><div class="mrows">${morphRows(w, X)}</div></div>` +
+      lx(m.length > 1 ? `${m.length}개 형태소: ${m.map(x => `${esc(x.t)}<small>(${esc(x.l || x.p)})</small>`).join(' + ')}` : '단일 형태소 단어',
+        `${ph ? `${esc(phName(s, ph.type))} <b>${esc(join(s, ph.from, ph.to))}</b> 안에서 ${headWord(s, ph) === wi ? '핵' : '딸린 말'}` : ''}${c ? ` · ${CL[c.type]}에 속함` : ''}`,
+        dict.length ? dict.slice(0, 4).map(d => `<small>${esc(d.pos)}</small> ${esc(d.ko)}`).join(' · ') : '<span class="muted">기본 사전에 없음 — 아래 ‘문맥 속 뜻 보기’</span>',
+        prag);
+  }
+
+  function pane(X) {
+    if (!X.doc) return '';
+    if (X.unit === 'doc') return `<section class="ins">${paneDoc(X)}</section>`;
+    if (X.unit === 'para') return `<section class="ins">${paneParagraph(X)}</section>`;
+    const s = X.s; if (!s) return '';
+    const f = { sent: paneSentence, clause: paneClause, phrase: panePhrase }[X.unit];
+    return `<section class="ins">${f ? f(X, s) : paneWord(X, s, X.unit)}</section>`;
+  }
+
+  /* ---------- the syntax card (pane) ---------- */
+  const SYN = [['coord', '병렬 구조'], ['phrase', '구 구조'], ['tree', '성분 계층'], ['attn', '어텐션']];
+  const tintStyle = (c, fg, bg) => c ? `${fg}:${c.fg};${bg}:${c.bg}` : '';
+  const tintTag = c => c && c.name ? `<span class="tag ct" style="--cc:${c.fg};--cb:${c.bg}">${esc(c.name)}</span>` : '';
+  function synSeg(mode) { return `<div class="segm" role="radiogroup" aria-label="구문 겹쳐 보기">${SYN.map(([k, n]) => `<button role="radio" data-do="syn" data-v="${k}" aria-checked="${k === mode}">${n}</button>`).join('')}</div>`; }
+  function syntaxCard(X) {
+    const mode = X.syn && X.syn !== 'off' ? X.syn : (X.synCard || 'coord');
+    if (mode === 'attn' && (X.unit === 'doc' || X.unit === 'para')) return attnUnitCard(X);
+    const s = X.s; if (!s) return '';
+    const tint = X.tint ? (k => X.tint(s, k)) : null;
+    let body = '';
+    if (mode === 'coord') {
+      const gs = coord(s);
+      body = gs.length ? gs.map(g => {
+        const cols = g.items.map(([a, b]) => tint && tint(spanHead(s, a, b, g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v')));
+        const names = [...new Set(cols.filter(Boolean).map(c => c.name))];
+        return `<div class="cg" data-g="${g.n % 6}"${cols[0] ? ` style="${tintStyle(cols[0], '--sgc', '--sgb')}"` : ''}><div class="cg-h"><b>${KIND[g.kind] || g.kind} 병렬</b>${cols[0] ? names.map(n => tintTag(cols.find(c => c && c.name === n))).join('') : g.role ? `<span class="tag" style="background:var(--r-${g.role})">${ROLE[g.role]}</span>` : ''}<small>${g.items.length}개${g.corr ? ' · 상관 접속 ' + esc(g.corr) : ''}</small></div><div class="cg-i">${g.items.map(([a, b], i) => `<span${cols[i] ? ` style="${tintStyle(cols[i], '--sgc', '--sgb')}"` : ''}><i>${NUMS[i] || i + 1}</i>${esc(join(s, a, b))}</span>`).join(`<em>${esc(g.conj.map(k => s.words[k] && s.words[k].t).filter(t => t && t !== ',').slice(0, 1)[0] || ',')}</em>`)}</div></div>`;
+      }).join('')
+        : '<p class="muted">이 문장에서는 나란히 이어진 성분을 찾지 못했습니다. 쉼표나 and·or, 와·과·및으로 이어진 말이 병렬 구조입니다.</p>';
+    } else if (mode === 'phrase') {
+      const br = (c, ci) => { const phs = s.phrases.filter(p => p.from >= c.from && p.to <= c.to).sort((a, b) => a.from - b.from); let h = '', k = c.from; phs.forEach(p => { if (p.from > k) h += `<span class="bw">${esc(join(s, k, p.from))}</span>`; const t = tint && tint(headWord(s, p)); h += `<span class="bk" data-k="${esc(p.type)}"${t ? ` style="${tintStyle(t, '--pt', '--pc')}"` : ''}><sub>${esc(p.type)}</sub>${esc(join(s, p.from, p.to))}</span>`; k = p.to; }); if (k < c.to) h += `<span class="bw">${esc(join(s, k, c.to))}</span>`; return `<span class="bk cl" data-t="${c.type}"><sub>${c.type === 'main' ? 'S' : "S'"} ${CL[c.type]}</sub>${h}</span>`; };
+      body = `<div class="brk">${s.clauses.map(br).join(' ')}</div><p class="muted">NP 명사구 · VP 동사구 · PP 전치사(부사격)구 · ADJP 형용사(관형)구 · ADVP 부사구. 바깥 괄호는 절(S)입니다.${tint ? ' 괄호 색은 지금 보기의 색을 따릅니다.' : ''}</p>`;
+    } else if (mode === 'tree') {
+      const node = n => {
+        if (n.t === 'cl') { const lab = n.type === 'main' ? '주절' : CL[n.type]; return `<li class="tn cl"><span class="tl"><b>${lab}</b>${n.link && n.link.f && n.type !== 'main' ? `<small>${n.link.by ? esc(n.link.by) + ' · ' : ''}${esc(n.link.f)}</small>` : ''}</span><ul>${n.kids.map(node).join('')}</ul></li>`; }
+        if (n.t === 'ch') {
+          // one phrase that is the whole chunk folds into the chunk's own label: "주어 · NP  The researcher"
+          const one = n.kids.length === 1 && n.kids[0].t !== 'cl' && n.kids[0].from === n.from && n.kids[0].to === n.to, kids = one ? [] : n.kids;
+          const t = tint && tint(spanHead(s, n.from, n.to, n.role === 'predicate' ? 'v' : 'n'));
+          return `<li class="tn ch" style="--rc:${t ? t.fg : `var(--tr-${n.role || 'modifier'})`}"><span class="tl"><b>${n.role ? ROLE[n.role] : '기타'}${one ? ` <small>${esc(n.kids[0].label)}</small>` : ''}</b><span>${esc(join(s, n.from, n.to))}</span>${t && t.name && X.color !== 'role' ? `<small>${esc(t.name)}</small>` : ''}</span>${kids.length ? `<ul>${kids.map(node).join('')}</ul>` : ''}</li>`;
+        }
+        return `<li class="tn ph"><span class="tl"><b>${esc(n.label)}</b><span>${esc(join(s, n.from, n.to))}</span></span></li>`;
+      };
+      body = `<ul class="tree"><li class="tn root"><span class="tl"><b>문장</b><small>${esc((s.pattern || []).filter(Boolean).join(' / '))}</small></span><ul>${tree(s).map(node).join('')}</ul></li></ul>`;
+    } else {
+      const A = attention(s), qi = X.cur.wi != null && A.toks.includes(X.cur.wi) ? X.cur.wi : null, r = qi != null ? A.toks.indexOf(qi) : -1;
+      const row = r >= 0 ? A.M[r] : null, mx = row ? Math.max(...row.filter((v, j) => A.toks[j] !== qi)) : 1;
+      const paint = (k, v) => { const c = tint && tint(k); return `background:color-mix(in srgb, ${c ? c.fg : 'var(--lv-red)'} ${Math.round(Math.pow(v, 0.8) * (c ? 48 : 62))}%, transparent)`; };
+      const chips = A.toks.map((k, j) => `<button class="aw${k === qi ? ' q' : ''}" data-do="attnQ" data-i="${k}" style="${row && k !== qi ? paint(k, row[j] / mx) : ''}" title="${row ? (row[j] * 100).toFixed(1) + '%' : ''}">${esc(s.words[k].t)}</button>`).join('');
+      const top = row ? A.toks.map((k, j) => [k, row[j]]).filter(([k]) => k !== qi).sort((a, b) => b[1] - a[1]).slice(0, 5) : [];
+      const N = A.toks.length, cell = Math.max(8, Math.min(18, Math.floor(300 / Math.max(N, 1))));
+      const matrix = N <= 40 ? `<div class="amx" style="--n:${N};--c:${cell}px">${A.M.map((rw, i) => { const m = Math.max(...rw); return rw.map((v, j) => `<i data-do="attnQ" data-i="${A.toks[i]}" class="${A.toks[i] === qi ? 'q' : ''}" style="opacity:${(0.08 + 0.92 * v / m).toFixed(2)}" title="${esc(s.words[A.toks[i]].t)} → ${esc(s.words[A.toks[j]].t)} ${(v * 100).toFixed(1)}%"></i>`).join(''); }).join('')}</div>` : '';
+      body = `<p class="muted">${qi == null ? '단어를 누르면 그 단어가 문장의 어느 단어에 주의를 두는지 진하기로 보여 줍니다.' : `<b>${esc(s.words[qi].t)}</b>가 주의를 두는 곳`}${tint ? ' 색은 지금 보기(품사·문장성분·절 유형)의 색입니다.' : ''}</p><div class="aws">${chips}</div>${top.length ? `<div class="atop">${top.map(([k, v]) => `<span><b>${esc(s.words[k].t)}</b>${meter(v, top[0][1])}<small>${(v * 100).toFixed(0)}%</small></span>`).join('')}</div>` : ''}${matrix ? `<details class="adet"><summary>셀프 어텐션 행렬 <small>행: 보는 단어 · 열: 보이는 단어</small></summary>${matrix}</details>` : ''}<p class="muted fine">규칙 기반 추정입니다 — 문장 구조(핵과 딸린 말), 같은 낱말의 반복, 대명사의 지시, 병렬 관계, 거리를 점수로 매긴 뒤 소프트맥스로 나눈 값으로, 실제 신경망 모델의 어텐션 가중치는 아닙니다.</p>`;
+    }
+    const where = X.unit === 'doc' || X.unit === 'para' ? '고른 문장 · ' : '';
+    return `<section class="ins syn"><header class="ins-h"><span class="ins-u">구문</span><div><b>Syntax${X.colorName ? ` <small class="on">${esc(X.colorName)} 색으로</small>` : ''}</b><small>${where}${esc(s.text.slice(0, 60))}${s.text.length > 60 ? '…' : ''}</small></div></header>${synSeg(mode)}<div class="ins-b">${body}</div></section>`;
+  }
+
+  /* 글 · 문단의 어텐션 카드: an arc map (who looks at whom), the chosen one's shares with reasons, the hub, the matrix */
+  function arcMap(A, qi) {
+    const n = A.items.length, pad = 16, gap = Math.max(26, Math.min(56, (300 - 2 * pad) / Math.max(1, n - 1))), W = pad * 2 + gap * (n - 1), base = 74, H = A.level === 'doc' ? 104 : 92;
+    const x = i => pad + gap * i, rmax = Math.max(...A.recv) || 1;
+    const arc = (i, j) => { const a = x(i), b = x(j), h = Math.min(base - 10, 10 + Math.abs(b - a) * 0.42); return `M${a} ${base} Q${(a + b) / 2} ${base - h * 2} ${b} ${base}`; };
+    let bg = '', fg = '', lab = '';
+    // faint arcs: where each one looks most
+    A.M.forEach((row, i) => { if (i === qi) return; const j = row.indexOf(Math.max(...row)); if (j >= 0 && j !== qi) bg += `<path d="${arc(i, j)}" class="ab0"/>`; });
+    if (qi >= 0) { const row = A.M[qi], mx = Math.max(...row) || 1; row.forEach((v, j) => { if (j === qi || v < 0.02) return; const t = v / mx; fg += `<path d="${arc(qi, j)}" class="ab1" style="stroke-width:${(1 + 6 * t).toFixed(1)};opacity:${(0.3 + 0.7 * t).toFixed(2)}"/>`; if (t > 0.55) { const a = x(qi), b = x(j), h = Math.min(base - 10, 10 + Math.abs(b - a) * 0.42); lab += `<text x="${(a + b) / 2}" y="${base - h - 4}" class="apct">${Math.round(v * 100)}%</text>`; } }); }
+    const nodes = A.items.map((it, i) => { const r = 7 + 5 * (A.recv[i] / rmax); return `<g class="an${i === qi ? ' q' : ''}${i === A.hub ? ' hub' : ''}" data-do="attnU" data-id="${esc(it.id)}" tabindex="0" role="button" aria-label="${esc(it.label)}"><circle cx="${x(i)}" cy="${base}" r="${r.toFixed(1)}"/><text x="${x(i)}" y="${base + 4}">${esc(A.level === 'doc' ? i + 1 : it.label)}</text>${A.level === 'doc' ? `<text x="${x(i)}" y="${base + 24}" class="afn">${esc(it.fn.slice(0, 3))}</text>` : ''}<title>${esc(it.label)} — ${esc(it.text.slice(0, 80))}</title></g>`; }).join('');
+    return `<div class="arcs"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="어텐션 지도">${bg}${fg}${lab}${nodes}</svg></div>`;
+  }
+  const paraNo = X => { const pid = X.cur.pid != null ? X.cur.pid : 0, P = X.doc.paragraphs[pid]; const no = X.doc.paragraphs.filter(p => !p.fig && !p.heading).indexOf(P) + 1; return no || pid + 1; };
+  function attnUnitCard(X) {
+    const level = X.unit === 'doc' ? 'doc' : 'para', A = unitAttn(X, level);
+    const w = level === 'doc' ? '문단' : '문장';
+    const hd = `<header class="ins-h"><span class="ins-u">어텐션</span><div><b>${w}끼리 주고받는 주의</b><small>${level === 'doc' ? `글 전체 · 문단 ${A ? A.items.length : 0}개` : `¶${paraNo(X)} · 문장 ${A ? A.items.length : 0}개`}</small></div></header>`;
+    if (!A || A.items.length < 2) return `<section class="ins syn attn-u">${hd}${synSeg('attn')}<div class="ins-b"><p class="muted">${w}이 하나뿐이라 서로 주고받는 주의가 없습니다. ${level === 'doc' ? '문단이 둘 이상인 글에서' : '문장이 둘 이상인 문단을 고르면'} 보입니다.</p></div></section>`;
+    let qi = A.items.findIndex(it => it.id === (X.attnQ !== undefined ? X.attnQ : level === 'doc' ? X.cur.pid : X.cur.sid));
+    const picked = qi >= 0; if (!picked) qi = A.hub;
+    const q = A.items[qi], row = A.M[qi], mx = Math.max(...row) || 1;
+    const order = A.items.map((it, j) => j).filter(j => j !== qi).sort((a, b) => row[b] - row[a]);
+    const tagOf = r => `<em class="ar-${r.k}">${r.k === 'w' ? '같은 말 ' : ''}${esc(r.t)}</em>`;
+    const rows = order.map(j => { const it = A.items[j], v = row[j]; return `<button class="arow${v / mx > 0.5 ? ' hi' : ''}" data-do="attnU" data-id="${esc(it.id)}"><span class="anum">${esc(level === 'doc' ? it.label : it.label)}</span><span class="atx">${level === 'doc' ? `<small>${esc(it.fn)}</small> ` : ''}${esc(it.text.slice(0, 72))}${it.text.length > 72 ? '…' : ''}</span><span class="abar"><i style="width:${Math.max(4, Math.round(v / mx * 100))}%"></i></span><b class="apc">${Math.round(v * 100)}%</b><span class="arsn">${(A.why[qi][j] || []).map(tagOf).join('')}</span></button>`; }).join('');
+    const hub = A.items[A.hub], N = A.items.length, cell = Math.max(10, Math.min(22, Math.floor(260 / N)));
+    const matrix = N <= 40 ? `<div class="umx" style="--n:${N};--c:${cell}px"><span></span>${A.items.map((it, j) => `<b>${level === 'doc' ? j + 1 : esc(it.label)}</b>`).join('')}${A.M.map((rw, i) => { const m = Math.max(...rw) || 1; return `<b>${level === 'doc' ? i + 1 : esc(A.items[i].label)}</b>` + rw.map((v, j) => `<i data-do="attnU" data-id="${esc(A.items[i].id)}" class="${i === j ? 'self' : ''}${i === qi ? ' q' : ''}" style="opacity:${i === j ? 1 : (0.08 + 0.92 * v / m).toFixed(2)}" title="${esc(A.items[i].label)} → ${esc(A.items[j].label)} ${(v * 100).toFixed(1)}%"></i>`).join(''); }).join('')}</div>` : '';
+    const lead = `${w}을 하나 고르면, 그 ${w}을 읽을 때 <b>함께 봐야 할 ${w}</b>일수록 굵은 선과 진한 색으로 이어집니다. 본문에서 ${w}에 마우스를 올리거나 눌러도 됩니다.`;
+    return `<section class="ins syn attn-u">${hd}${synSeg('attn')}<div class="ins-b"><p class="lead">${lead}</p>${arcMap(A, qi)}
+      <div class="aqq"><span class="anum q">${esc(level === 'doc' ? q.label : q.label)}</span><div><small>${picked ? `고른 ${w}` : `가장 주목받는 ${w} (다른 ${w}을 누르면 바뀝니다)`}${level === 'doc' ? ' · ' + esc(q.fn) : ''}</small><p>${esc(q.text.slice(0, 150))}${q.text.length > 150 ? '…' : ''}</p></div></div>
+      <h4>이 ${w}이 주의를 두는 곳 <small>많이 보는 순서</small></h4><div class="arows">${rows}</div>
+      <p class="ahub"><span class="anum">${esc(hub.label)}</span><span>${level === 'doc' ? `<b>${esc(hub.label)} 문단</b>이 다른 문단들의 주의를 가장 많이 받습니다 — 글의 줄기가 모이는 문단입니다.` : `<b>${esc(hub.label)}번 문장</b>이 다른 문장들의 주의를 가장 많이 받습니다 — 문단의 중심 문장일 가능성이 큽니다.`}</span></p>
+      ${matrix ? `<details class="adet"><summary>전체 어텐션 지도 <small>행: 보는 ${w} · 열: 보이는 ${w}</small></summary>${matrix}</details>` : ''}
+      <p class="muted fine">규칙 기반 추정입니다 — 같은 낱말(어휘 사슬), 앞을 가리키는 지시어, 연결어·요약 표지, 거리를 점수로 매긴 뒤 소프트맥스로 나눈 값으로, 언어 모델의 실제 어텐션 가중치는 아닙니다. 각 ${w}이 다른 ${w}들에 나눠 준 주의를 합하면 100%입니다.</p></div></section>`;
+  }
+
+  G.LVInsight = { coord, chunks, tree, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN };
+});
