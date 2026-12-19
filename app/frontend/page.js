@@ -25,7 +25,7 @@ LV_FILE('frontend/page.js', function (G) {
       <label class="sw"><input type="checkbox" data-ui="lib"><span>문서함</span><kbd>[</kbd></label>
       <label class="sw"><input type="checkbox" data-ui="tools"><span>읽기 도구 막대</span><kbd>\</kbd></label>
       <label class="sw"><input type="checkbox" data-ui="insp"><span>분석 패널</span><kbd>]</kbd></label>
-      <label class="sw"><input type="checkbox" data-ui="full"><span>전체화면 — 본문만</span><kbd>Z</kbd></label>
+      <label class="sw"><input type="checkbox" data-ui="full"><span>전체화면 — 본문과 필기 도구만</span><kbd>Z</kbd></label>
       <h4>배색</h4>
       <div class="modes" id="modes" role="radiogroup" aria-label="배색">
         <button role="radio" data-m="white"><i class="pv pv-white"></i><b>흰 바탕 (기본)</b><small>흰 배경에 검은 글자</small></button>

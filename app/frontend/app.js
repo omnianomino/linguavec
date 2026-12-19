@@ -680,7 +680,7 @@ LV_FILE('frontend/app.js', function () {
     if (k === 'read') {
       const figs = S.proj && S.proj.figs && Object.keys(S.proj.figs).length;
       return `<h4 id="popTitle">읽기 도움</h4><div class="pl" role="menu">
-        ${toggle('data-pa="full"', S.full, '전체화면', '본문만 — 도구 막대 · 메뉴 · 패널을 모두 숨기기', 'Z')}
+        ${toggle('data-pa="full"', S.full, '전체화면', '본문과 필기 도구만 — 도구 막대 · 메뉴 · 패널은 숨기기', 'Z')}
         ${toggle('data-pa="paged"', S.paged, '페이지 넘김', '한 쪽씩 나누어 옆으로 쓸어 넘기기 · 끄면 위아래 스크롤', 'B')}
         ${toggle('data-pa="focus"', S.focus, '집중', '고른 문장만 또렷하게, 나머지는 흐리게', 'F')}
         ${toggle('data-pa="tr"', S.showTr, '번역 병기', '문장마다 아래에 번역을 함께 놓기', 'T')}
@@ -767,7 +767,7 @@ LV_FILE('frontend/app.js', function () {
   }
   function toggleSim() { S.sim = !S.sim; paintVec(); renderLegend(); renderPane(); }
   function toggleFocus() { S.focus = !S.focus; applyView(); }
-  /* 전체화면 (Z): only the text — the top bar, the reading toolbar, the colour key, the pen, the panels and the page bar
+  /* 전체화면 (Z): only the text and the pen tools — the top bar, the reading toolbar, the colour key, the panels and the page bar
      go away, and where the browser allows it (computers, Android, iPad) its own bars too. The text stays where it was.
      A tap (or the mouse near the top) shows a small 끝내기 button for a moment; Esc and Z end it as well. Not remembered:
      every start shows the toolbar. */
@@ -808,7 +808,8 @@ LV_FILE('frontend/app.js', function () {
     x.title = '전체화면 끝내기 (Esc · Z)'; x.setAttribute('aria-label', '전체화면 끝내기');
     x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5V6H1.5M10 1.5V6h4.5M6 14.5V10H1.5M10 14.5V10h4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>끝내기</span>';
     x.addEventListener('click', () => toggleFull(false)); document.body.appendChild(x);
-    document.addEventListener('pointerdown', e => { if (S.full && !e.target.closest('#fullX')) fullHint(); }, { passive: true });
+    // a pen stroke on the text is writing, not a call for the button (a tap on the pen bar or beside the text still shows it)
+    document.addEventListener('pointerdown', e => { if (!S.full || e.target.closest('#fullX')) return; if ((document.body.dataset.inktool || 'select') !== 'select' && e.target.closest('#reader')) return; fullHint(); }, { passive: true });
     document.addEventListener('pointermove', e => { if (S.full && e.pointerType === 'mouse' && e.clientY < 90) fullHint(); }, { passive: true });
     x.addEventListener('pointerenter', () => { clearTimeout(FULL.t); x.classList.add('on'); });
     x.addEventListener('focus', () => fullHint(6000));
@@ -1670,7 +1671,7 @@ LV_FILE('frontend/app.js', function () {
     if (a === 'homeAdd') return homeAdd();
     if (a === 'paste') return pasteDialog();
     if (a === 'dlProj') return downloadProject();
-    if (a === 'help') return dialog('단축키', `<table class="tok"><tr><td><span class="kbd">↑</span> <span class="kbd">↓</span> / <span class="kbd">K</span> <span class="kbd">J</span></td><td>이전·다음 문장(문단)</td></tr><tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>문장 안 이전·다음 단어</td></tr><tr><td><span class="kbd">1</span>–<span class="kbd">7</span></td><td>분석 단위: 글·문단·문장·절·구·단어·형태소</td></tr><tr><td><span class="kbd">C</span></td><td>보기 바꾸기: 없음·품사·문장성분(성분·구·절)</td></tr><tr><td><span class="kbd">M</span></td><td>의미 유사도 켜고 끄기 (분석 메뉴)</td></tr><tr><td><span class="kbd">Y</span></td><td>구문 겹쳐 보기: 끔·병렬·구 구조·성분 계층·어텐션</td></tr><tr><td><span class="kbd">B</span></td><td>페이지 넘김 켜고 끄기 (켜면 <span class="kbd">←</span> <span class="kbd">→</span> · <span class="kbd">Space</span> · <span class="kbd">PgUp</span> <span class="kbd">PgDn</span>로 넘기기)</td></tr><tr><td><span class="kbd">F</span></td><td>집중 모드</td></tr><tr><td><span class="kbd">Z</span></td><td>전체화면: 본문만 (Esc로도 끝냄)</td></tr><tr><td><span class="kbd">T</span></td><td>번역 병기</td></tr><tr><td><span class="kbd">G</span></td><td>PDF 그림·표 접기·펼치기</td></tr><tr><td><span class="kbd">-</span> <span class="kbd">=</span></td><td>병기된 번역 글자 작게·크게</td></tr><tr><td><span class="kbd">V</span></td><td>필기: 선택·스크롤</td></tr><tr><td><span class="kbd">N</span> <span class="kbd">H</span> <span class="kbd">U</span> <span class="kbd">S</span></td><td>필기: 메모 · 형광펜 · 밑줄 · 취소선</td></tr><tr><td><span class="kbd">P</span> <span class="kbd">X</span> <span class="kbd">E</span></td><td>필기: 펜 · 텍스트 상자 · 지우개</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> / <span class="kbd">Y</span></td><td>필기 실행 취소 · 다시 실행</td></tr><tr><td><span class="kbd">A</span></td><td>문장 해설</td></tr><tr><td><span class="kbd">R</span></td><td>소리 내어 읽기</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Drive에 저장</td></tr><tr><td><span class="kbd">[</span> <span class="kbd">\\</span> <span class="kbd">]</span></td><td>문서함 · 도구 막대 · 분석 패널 접기/펼치기</td></tr><tr><td><span class="kbd">Esc</span></td><td>선택 해제</td></tr></table>`);
+    if (a === 'help') return dialog('단축키', `<table class="tok"><tr><td><span class="kbd">↑</span> <span class="kbd">↓</span> / <span class="kbd">K</span> <span class="kbd">J</span></td><td>이전·다음 문장(문단)</td></tr><tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>문장 안 이전·다음 단어</td></tr><tr><td><span class="kbd">1</span>–<span class="kbd">7</span></td><td>분석 단위: 글·문단·문장·절·구·단어·형태소</td></tr><tr><td><span class="kbd">C</span></td><td>보기 바꾸기: 없음·품사·문장성분(성분·구·절)</td></tr><tr><td><span class="kbd">M</span></td><td>의미 유사도 켜고 끄기 (분석 메뉴)</td></tr><tr><td><span class="kbd">Y</span></td><td>구문 겹쳐 보기: 끔·병렬·구 구조·성분 계층·어텐션</td></tr><tr><td><span class="kbd">B</span></td><td>페이지 넘김 켜고 끄기 (켜면 <span class="kbd">←</span> <span class="kbd">→</span> · <span class="kbd">Space</span> · <span class="kbd">PgUp</span> <span class="kbd">PgDn</span>로 넘기기)</td></tr><tr><td><span class="kbd">F</span></td><td>집중 모드</td></tr><tr><td><span class="kbd">Z</span></td><td>전체화면: 본문과 필기 도구만 (Esc로도 끝냄)</td></tr><tr><td><span class="kbd">T</span></td><td>번역 병기</td></tr><tr><td><span class="kbd">G</span></td><td>PDF 그림·표 접기·펼치기</td></tr><tr><td><span class="kbd">-</span> <span class="kbd">=</span></td><td>병기된 번역 글자 작게·크게</td></tr><tr><td><span class="kbd">V</span></td><td>필기: 선택·스크롤</td></tr><tr><td><span class="kbd">N</span> <span class="kbd">H</span> <span class="kbd">U</span> <span class="kbd">S</span></td><td>필기: 메모 · 형광펜 · 밑줄 · 취소선</td></tr><tr><td><span class="kbd">P</span> <span class="kbd">X</span> <span class="kbd">E</span></td><td>필기: 펜 · 텍스트 상자 · 지우개</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> / <span class="kbd">Y</span></td><td>필기 실행 취소 · 다시 실행</td></tr><tr><td><span class="kbd">A</span></td><td>문장 해설</td></tr><tr><td><span class="kbd">R</span></td><td>소리 내어 읽기</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Drive에 저장</td></tr><tr><td><span class="kbd">[</span> <span class="kbd">\\</span> <span class="kbd">]</span></td><td>문서함 · 도구 막대 · 분석 패널 접기/펼치기</td></tr><tr><td><span class="kbd">Esc</span></td><td>선택 해제</td></tr></table>`);
     if (!S.proj) { toast('먼저 문서를 여세요.'); return; }
     const md = notesMarkdown();
     try {

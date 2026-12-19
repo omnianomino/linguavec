@@ -1218,8 +1218,8 @@ select,input[type=text],textarea{border-radius:10px}
 /* a message hides by its own height, however many lines it wraps to on a phone */
 .toast{bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(calc(100% + 40px));opacity:0;visibility:hidden;pointer-events:none;transition:transform .25s,opacity .2s,visibility 0s .25s}
 .toast.on{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible;pointer-events:auto;cursor:pointer;transition:transform .25s,opacity .2s}
-/* 전체화면 (Z): only the text */
-body.full .top,body.full .toolbar,body.full #legend,body.full .inkdock,body.full .insp,body.full .lib,body.full .pg-nav,body.full #pop{display:none!important}
+/* 전체화면 (Z): only the text and the pen tools */
+body.full .top,body.full .toolbar,body.full #legend,body.full .insp,body.full .lib,body.full .pg-nav,body.full #pop{display:none!important}
 body.full .shell{grid-template-columns:minmax(0,1fr)!important}
 body.full .shell>.reader-wrap{grid-column:1}
 body.full .reader-wrap{padding-top:max(22px,env(safe-area-inset-top,0px))}
@@ -1228,6 +1228,13 @@ body.full:not(.paged) .reader-wrap{padding-bottom:max(30vh,env(safe-area-inset-b
 .full-x svg{width:14px;height:14px}
 body.full .full-x.on,body.full .full-x:focus-visible{opacity:1;transform:none;pointer-events:auto}
 body:not(.full) .full-x{display:none}
+/* the pen tools stay in 전체화면: on wide screens the bar stands in the left margin beside the text (as with the library closed) */
+@media (min-width:901px){
+  body.full .reader-wrap{padding-left:max(clamp(12px,3vw,40px),66px)}
+  body.full .inkdock .inkbar{left:auto;right:calc(100% + 10px);top:0}
+}
+/* narrow screens: the bar keeps its own row at the top, clear of the phone's status bar */
+@media (max-width:900px){body.full .inkdock{top:env(safe-area-inset-top,0px)}}
 `;
   const st = document.createElement('style'); st.id = 'lvStyle'; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);
