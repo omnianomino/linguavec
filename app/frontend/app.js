@@ -159,9 +159,10 @@ LV_FILE('frontend/app.js', function () {
     fx: Object.assign({ hl: true, fg: false, size: false, font: false, em: false }, store.get('fx', {})), tune: store.get('tune', false),   // 세부 조정 starts folded: one tap shows the colour, size and type tools
     trSize: store.get('trSize', 80),
     fold: store.get('fold', {}),   // panel cards folded to their header, by section ('unit', 'syn', 'word', 'roles', 'ai', or a card's title)
-    // 구문 겹쳐 보기, laid over the chosen 보기 in its colours: 'off' | 'coord' 병렬 | 'phrase' 구 구조 | 'tree' 성분 계층 | 'attn' 어텐션
+    // 구문 겹쳐 보기, laid over the chosen 보기 in its colours: 'off' | 'phrase' 구 구조 | 'tree' 성분 계층 | 'attn' 어텐션
     syn: 'off',
-    synCard: store.get('syn', 'coord'),   // what the pane's syntax card shows while the layer is off
+    par: false,   // 병렬 구조, a part of 문장성분: numbers parallel 성분 · 구 · 절 (whichever 문장성분 is read at); not kept between visits
+    synCard: store.get('syn', 'coord'),   // the pane's syntax card: the one last chosen ('coord' = 병렬)
     trMode: store.get('trMode', ''),   // 'basic' | 'open' (web edition) | 'ai' | '' (not chosen: AI when one is connected, otherwise basic)
   };
   const basicMemo = new Map();         // rule-based drafts, by sentence text (made on demand, never saved)
@@ -430,7 +431,7 @@ LV_FILE('frontend/app.js', function () {
       const li = isLi(p) ? ' li' + (isLi(S.doc.paragraphs[pi + 1]) ? ' li-next' : '') : '';
       html.push(`<div class="para${p.heading ? ' h' : ''}${li}" data-pid="${pi}">${p.sids.map(id => sentHTML(sentById(id))).join(' ')}</div>`);
     });
-    synKey = ''; r.innerHTML = html.join('');
+    synKey = parKey = ''; r.innerHTML = html.join('');
     applyView(); markCur(); paintVec();
     if (window.LVPager) LVPager.refresh();
     if (S.showTr) fillMissingTr();
@@ -444,6 +445,7 @@ LV_FILE('frontend/app.js', function () {
     b.className = b.className.replace(/\b(g|c|syn)-\w+/g, '').trim();
     b.classList.add('g-' + S.unit, 'c-' + S.color);
     if (synActive()) b.classList.add('syn-' + S.syn);
+    b.classList.toggle('par-on', parActive());
     paintSyntax();
     $('#reader').classList.toggle('focus', S.focus);
     document.documentElement.style.setProperty('--fs', S.fs + 'px');
@@ -463,9 +465,10 @@ LV_FILE('frontend/app.js', function () {
     v.innerHTML = `<b class="tv">${UNIT_KO[S.unit]}</b><i class="tv acc" id="tagUnit"${PX.on ? '' : ' hidden'}>정밀</i>${S.sim ? '<i class="tv acc" title="의미 유사도">유사도</i>' : ''}`;
     const view = catList() ? `<b class="tv"><i class="tv-dots" aria-hidden="true">${catList().filter(x => catState(S.color, x.k).on).slice(0, 4).map(x => `<i style="background:${hlOf(x, catState(S.color, x.k))}"></i>`).join('')}</i>${COLOR_KO[S.color]}</b>` : '';
     let c = view ? view + `<i class="tv std" title="${STD_KO[std()]} 문법 기준">${STD_KO[std()]}</i>` : '<span class="tv mute">없음</span>';
+    if (parActive()) c += `<i class="tv acc" title="문장성분 — 병렬 구조 (${SC_KO[S.color]})">병렬</i>`;
     if (synActive()) c += `<i class="tv acc" title="구문 겹쳐 보기">${SYN_SHORT[S.syn]}</i>`;
     $('#vColor').innerHTML = c;
-    $('#vSide').innerHTML = `<b class="tv">${UNIT_KO[S.unit]}</b>${view || '<span class="tv mute">보기 없음</span>'}`;
+    $('#vSide').innerHTML = `<b class="tv">${UNIT_KO[S.unit]}</b>${view || '<span class="tv mute">보기 없음</span>'}${parActive() ? '<i class="tv acc">병렬</i>' : ''}`;
     const fxOff = !catList(), on = FX_INFO.filter(([k]) => S.fx[k]);   // 표시 is idle under 보기 없음
     $('#vFx').innerHTML = fxOff ? '<span class="tv mute">보기에서 품사나 문장성분을 고르면 쓸 수 있습니다</span>'
       : on.length ? on.map(([k, n]) => `<i class="tv fxv" title="${n}">${FX_ICON[k]}<span>${n}</span></i>`).join('') : '<span class="tv mute">모두 꺼짐</span>';
@@ -474,6 +477,7 @@ LV_FILE('frontend/app.js', function () {
   }
   /* 구문 겹쳐 보기: a layer over 품사 · 문장성분 (or over no colours) that borrows their colours */
   const synActive = () => S.syn !== 'off';
+  const parActive = () => !!(S.par && SC.includes(S.color));   // 병렬 shows only while 보기 is 문장성분 (성분 · 구 · 절)
   // 보기: 품사, or 문장성분 read at one of three sizes — 성분 (role) · 구 (phrase) · 절 (clause)
   const COLOR_KO = { none: '보기 없음', pos: '품사', role: '문장성분', phrase: '구', clause: '절' };
   const SC = ['role', 'phrase', 'clause'], SC_KO = { role: '성분', phrase: '구', clause: '절' };
@@ -493,24 +497,35 @@ LV_FILE('frontend/app.js', function () {
     const st = catState(S.color, key);
     return { fg: st.fg || (st.bg ? `color-mix(in srgb, ${st.bg} 60%, #000)` : `var(${tvar(c)})`), bg: hlOf(c, st), name: c.n, k: key };
   }
+  // 병렬 numbers take the text colour (글자색) of the category their item belongs to: its 성분 or its 절 (k = the item's
+  // head word), and at 구 the kind of phrase the group joins — a one-word item ("surveys, interviews") is a 명사구 there too
+  function parTint(s, k, g) {
+    const list = catList(), key = list && (S.color === 'phrase' && g && g.kind !== 'clause' ? phKeys(s, { type: g.kind })[std() === 'ko' ? 0 : 1] : catKey(S.color, s, k)), c = key && list.find(x => x.k === key);
+    if (!c) return null;
+    const st = catState(S.color, key);
+    return { fg: fgOf(c, st), bg: hlOf(c, st), name: c.n, on: st.on, k: key };
+  }
   // how many parallel structures each category heads, for the legend chips while 병렬 is on
   const parMemo = new WeakMap();
   function parallelCounts() {
-    if (!S.doc || !catList()) return {};
+    if (!S.doc || !parActive()) return {};
     let m = parMemo.get(S.doc); if (!m) parMemo.set(S.doc, m = {});
     const key = S.color + std() + '|' + S.doc.sentences.filter(s => s.px).length;
     if (m[key]) return m[key];
     const n = {};
-    S.doc.sentences.forEach(s => LVInsight.coord(s).forEach(g => { const [a, b] = g.items[0]; const k = catKey(S.color, s, LVInsight.spanHead(s, a, b, g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v')); if (k) n[k] = (n[k] || 0) + 1; }));
+    S.doc.sentences.forEach(s => LVInsight.parallels(s, S.color).forEach(g => { const [a, b] = g.items[0], t = parTint(s, LVInsight.spanHead(s, a, b, g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v'), g); if (t) n[t.k] = (n[t.k] || 0) + 1; }));
     return (m[key] = n);
   }
+  const parTotal = () => Object.values(parallelCounts()).reduce((a, b) => a + b, 0);
   /* mark the reader's words once per document, view, colours and layer; the attention layer paints one item at a time */
-  let synKey = '';
+  let synKey = '', parKey = '';
   function paintSyntax() {
     const r = $('#reader'); if (!r || !window.LVInsight) return;
     const on = !!(synActive() && S.doc);
     const key = on ? [S.syn, S.color, std(), JSON.stringify(S.cats[S.color] || {}), S.doc.sentences.length, r.childElementCount].join('|') : '';
     if (key !== synKey) { synKey = key; LVInsight.decorate(r, on ? S.doc : null, on ? S.syn : null, on && catList() ? synTint : null); }
+    const pk = parActive() && S.doc ? [S.color, std(), JSON.stringify(S.cats[S.color] || {}), S.doc.sentences.length, S.doc.sentences.filter(s => s.px).length, r.childElementCount].join('|') : '';
+    if (pk !== parKey) { parKey = pk; LVInsight.paintPar(r, pk ? S.doc : null, pk ? S.color : null, parTint); }
     paintAttnCur();
   }
   const firstPid = () => S.doc ? S.doc.paragraphs.findIndex(p => !p.fig && !p.heading && p.sids.length) : null;
@@ -532,16 +547,23 @@ LV_FILE('frontend/app.js', function () {
     const se = r.querySelector(`.s[data-sid="${w.sid}"]`), s = sentById(w.sid);
     if (se && s) LVInsight.paintAttn(se, s, w.wi, catList() ? synTint : null);
   }
+  // 병렬 구조 is a part of 문장성분: switched on from 품사 or 보기 없음 it shows 문장성분 at the size last used
+  function setPar(on) {
+    S.par = !!on;
+    if (S.par) { S.synCard = 'coord'; store.set('syn', 'coord'); }
+    if (S.par && !SC.includes(S.color)) return setColor(S.lastSc);
+    applyView(); renderPane();
+  }
   function setSyn(v) {
-    if (v !== 'off' && !LVInsight.SYN.some(x => x[0] === v)) return;
+    if (v === 'coord') return setPar(true);   // the pane's 병렬 tab
+    if (v !== 'off' && !LVInsight.LAYERS.some(x => x[0] === v)) return;
     S.syn = v; store.set('synLayer', v);
-    if (v !== 'off') { S.synCard = v; store.set('syn', v); }
+    if (v !== 'off' || parActive()) { S.synCard = v !== 'off' ? v : 'coord'; store.set('syn', S.synCard); }   // layer off, 병렬 on: the card shows 병렬
     applyView(); renderPane();
   }
   function synTip() {
     const c = catList() ? COLOR_KO[S.color] : '';
     return ({
-      coord: c ? `나란히 이어진 말을 ${c}의 색 그대로 괄호와 ①② 번호로 묶어 보여 줍니다` : '나란히 이어진 말(병렬)을 같은 색 묶음과 ①② 번호로 보여 줍니다',
       phrase: c ? `구(NP·VP·PP…)를 핵심어의 ${c} 색 상자로, 절을 바깥 틀로 보여 줍니다` : '구(NP·VP·PP…)를 괄호 상자로, 절을 바깥 틀로 보여 줍니다',
       tree: c ? `성분(주어·서술어…)을 ${c} 색 밑줄과 이름으로, 안긴 절을 안쪽 틀로 보여 줍니다` : '성분(주어·서술어…)을 밑줄과 이름으로, 안긴 절을 안쪽 틀로 보여 줍니다',
       attn: S.unit === 'doc' ? '문단에 마우스를 올리거나 누르면, 그 문단이 되돌아보는 문단일수록 진하게 칠해지고 몇 %인지 붙습니다' : S.unit === 'para' ? '문장에 마우스를 올리거나 누르면, 같은 문단에서 그 문장이 되돌아보는 문장일수록 진하게 칠해집니다' : `단어를 누르거나 올려 두면 그 단어가 주의를 두는 단어가 ${c ? c + ' 색으로 ' : ''}진하게 칠해집니다`,
@@ -570,13 +592,14 @@ LV_FILE('frontend/app.js', function () {
     let h = S.ui.tools ? '' : '<button class="act" data-lg="showTools" title="읽기 도구 막대 펼치기 ( \\ )">▾ 읽기 도구</button>';
     // only the categories that are on, each drawn exactly as it looks in the text; switching them is in the 보기 menu
     if (catList()) {
-      const par = synActive() && S.syn === 'coord' ? parallelCounts() : {}, on = catList().filter(c => catState(S.color, c.k).on), hid = catList().length - on.length;
+      const par = parallelCounts(), on = catList().filter(c => catState(S.color, c.k).on), hid = catList().length - on.length;
       h += `<button class="lg-h" id="lgColor" data-open="color" title="${COLOR_KO[S.color]}의 범주 — 켜고 끄기는 보기 메뉴">${COLOR_KO[S.color]}<i>›</i></button>`
         + on.map(c => `<span class="lg key" data-cat="${c.k}" data-tip="${esc(c.d)}" style="${chipLook(c, catState(S.color, c.k))}">${c.n}${par[c.k] ? `<em class="par" title="병렬 ${par[c.k]}곳">‖${par[c.k]}</em>` : ''}</span>`).join('')
         + (hid ? `<button class="lg-more" data-open="color" title="꺼 둔 범주 ${hid}개 — 보기 메뉴에서 켜기">${on.length ? '+' + hid + ' 꺼 둠' : '모든 범주를 꺼 두었습니다 — 켜기'}</button>` : '');
       if (on.length && !anyFxOn()) h += '<button class="lg-hint" id="lgFx" data-open="fx">표시가 모두 꺼져 있어 색이 보이지 않습니다 — 표시 메뉴에서 켜기</button>';
     }
     if (S.sim) { const u = simUnit(); h += `<button class="lg-h" data-open="unit" title="분석 메뉴 — 의미 유사도">의미 유사도<i>›</i></button><span class="lg-t">${(u === '문단' ? S.cur.pid != null : S.cur.sid) ? `고른 ${u}과 뜻이 가까운 ${u}일수록 진하게` : `${u}을 하나 고르면 뜻이 가까운 ${u}이 칠해집니다`}</span>`; }
+    if (parActive()) h += `<span class="lg-t syn-tip"><b>병렬</b> 나란히 이어진 ${SC_KO[S.color]} 앞의 ①② — 번호 색은 그 범주의 글자색</span>`;
     if (synActive()) h += `<span class="lg-t syn-tip"><b>${SYN_SHORT[S.syn]}</b> ${synTip()}</span>`;
     L.innerHTML = h; L.hidden = !h;
     pxInfo();
@@ -628,7 +651,8 @@ LV_FILE('frontend/app.js', function () {
   // 의미 유사도 follows the unit: 글 · 문단 compare paragraphs, every smaller unit compares sentences
   const simUnit = () => S.unit === 'doc' || S.unit === 'para' ? '문단' : '문장';
   const FX_INFO = [['hl', '하이라이트', '단어 뒤에 배경색'], ['fg', '글자색', '글자 자체에 색'], ['size', '글자 크기', '범주마다 크게 · 작게'], ['font', '글씨체', '범주마다 명조 · 고딕 · 손글씨 …'], ['em', '강조', '범주마다 굵게 · 밑줄 · 기울임']];
-  const synInfo = k => ({ off: '보기의 색만', coord: '나란한 말을 ①② 괄호로', phrase: '구는 상자, 절은 틀', tree: '성분에 밑줄과 이름',
+  const PAR_INFO = { role: '같은 성분으로 나란히 이어진 말 앞에 ①② — 주어 ①②, 목적어 ①②', phrase: '나란히 이어진 구 앞에 ①② — 명사구 ①②, 동사구 ①②', clause: '대등하게 이어진 절 앞에 ①② — 대등절 ①, 주절 ②' };
+  const synInfo = k => ({ off: '보기의 색만', phrase: '구는 상자, 절은 틀', tree: '성분에 밑줄과 이름',
     attn: S.unit === 'doc' ? '문단이 되돌아보는 문단' : S.unit === 'para' ? '문장이 되돌아보는 문장' : '단어가 주의를 두는 단어' })[k];
   const radio = (attr, v, on, name, desc, key) => `<button class="pr" role="menuitemradio" ${attr}="${v}" aria-checked="${on}"><i class="pr-c" aria-hidden="true"></i><span class="pr-t"><b>${name}</b>${desc ? `<small>${desc}</small>` : ''}</span>${key ? `<kbd>${key}</kbd>` : ''}</button>`;
   const toggle = (attr, on, name, desc, key, off, id) => `<button class="pr sw" role="menuitemcheckbox" ${attr} aria-checked="${!!on}"${off ? ' disabled' : ''}${id ? ` id="${id}"` : ''}><span class="pr-t"><b>${name}</b>${desc ? `<small>${desc}</small>` : ''}</span>${key ? `<kbd>${key}</kbd>` : ''}<i class="pr-sw" aria-hidden="true"></i></button>`;
@@ -664,11 +688,13 @@ LV_FILE('frontend/app.js', function () {
       <div class="pop-f"><button data-pa="panel" data-tab="analysis">분석 패널에서 자세히 보기<kbd>]</kbd></button></div>`;
     if (k === 'color') {
       const sc = SC.includes(S.color), lg = std();
-      let h = `<h4 id="popTitle">무엇으로 색을 나눌까 <span>C</span></h4><div class="pl" role="menu">${radio('data-color', 'none', S.color === 'none', '보기 없음', '색 없이 원문 그대로')}${radio('data-color', 'pos', S.color === 'pos', '품사', lg === 'ko' ? '명사 · 동사 · 조사 … 학교 문법의 아홉 갈래' : '명사 · 동사 · 전치사 … 영문법의 여덟 갈래와 한정사 · 조동사 · 수사')}${radio('data-color', S.lastSc, sc, '문장성분', '성분 · 구 · 절 — 문장을 짜는 단위')}</div>`;
-      if (catList()) h += `<div class="pseg-w">${sc ? seg('data-color', SC.map(m => [m, SC_KO[m]]), S.color, '단위') : ''}${seg('data-std', [['ko', '한국어'], ['en', '영어']], lg, '문법 기준', S.std ? '' : '글에 맞춤')}</div>`
-        + `<h4>${STD_KO[lg]} ${COLOR_KO[S.color]}의 범주 <span>하나를 누르면 그것만 · 더 누르면 함께</span></h4><div class="pchips">${catChips(synActive() && S.syn === 'coord' ? parallelCounts() : {})}</div><div class="pacts"><button data-lg="core">${CORE_KO[S.color]}</button></div>`
+      let h = `<h4 id="popTitle">무엇으로 색을 나눌까 <span>C</span></h4><div class="pl" role="menu">${radio('data-color', 'none', S.color === 'none', '보기 없음', '색 없이 원문 그대로')}${radio('data-color', 'pos', S.color === 'pos', '품사', lg === 'ko' ? '명사 · 동사 · 조사 … 학교 문법의 아홉 갈래' : '명사 · 동사 · 전치사 … 영문법의 여덟 갈래와 한정사 · 조동사 · 수사')}${radio('data-color', S.lastSc, sc, '문장성분', '성분 · 구 · 절과 그 병렬 구조 — 문장을 짜는 단위')}</div>`;
+      // what belongs to 문장성분 hangs under it: the size it is read at, and 병렬 구조 read at that same size
+      if (sc) { const n = S.par ? parTotal() : 0; h += `<div class="psub" role="group" aria-label="문장성분 세부">${seg('data-color', SC.map(m => [m, SC_KO[m]]), S.color, '단위')}${toggle('data-pa="par"', S.par, '병렬 구조', PAR_INFO[S.color] + (S.par ? ` — 이 글에 ${n ? n + '곳' : '없음'}` : ''), 'W', false, 'tgPar')}</div>`; }
+      if (catList()) h += `<div class="pseg-w">${seg('data-std', [['ko', '한국어'], ['en', '영어']], lg, '문법 기준', S.std ? '' : '글에 맞춤')}</div>`
+        + `<h4>${STD_KO[lg]} ${COLOR_KO[S.color]}의 범주 <span>하나를 누르면 그것만 · 더 누르면 함께</span></h4><div class="pchips">${catChips(parallelCounts())}</div><div class="pacts"><button data-lg="core">${CORE_KO[S.color]}</button></div>`
         + `<p class="pop-n">범주에 마우스를 올리면 뜻을 보여 줍니다. ${lg === 'ko' ? '영어' : '한국어'} 문장은 가장 가까운 ${STD_KO[lg]} 범주로 칠합니다.</p>`;
-      h += `<h4>구문 겹쳐 보기 <span>Y${catList() ? ` · ${COLOR_KO[S.color]} 색으로` : ''}</span></h4><div class="pl" role="menu">${['off', ...LVInsight.SYN.map(x => x[0])].map(v => radio('data-syn', v, S.syn === v, v === 'off' ? '끔' : LVInsight.SYN.find(x => x[0] === v)[1], synInfo(v))).join('')}</div>`;
+      h += `<h4>구문 겹쳐 보기 <span>Y${catList() ? ` · ${COLOR_KO[S.color]} 색으로` : ''}</span></h4><div class="pl" role="menu">${['off', ...LVInsight.LAYERS.map(x => x[0])].map(v => radio('data-syn', v, S.syn === v, v === 'off' ? '끔' : LVInsight.LAYERS.find(x => x[0] === v)[1], synInfo(v))).join('')}</div>`;
       return h;
     }
     if (k === 'fx') {
@@ -803,6 +829,7 @@ LV_FILE('frontend/app.js', function () {
     switch (b.dataset.pa) {
       case 'precise': return pxToggle();
       case 'sim': return toggleSim();
+      case 'par': return setPar(!S.par);
       case 'full': return toggleFull();
       case 'paged': return togglePaged();
       case 'focus': return toggleFocus();
@@ -990,7 +1017,7 @@ LV_FILE('frontend/app.js', function () {
       <div class="ctx-u"><button class="ctx-s" data-do="unitStep" data-u="${up || ''}"${up ? ` title="한 단계 크게 — ${UNIT_KO[up]} (${i})"` : ' disabled'} aria-label="한 단계 크게">‹ ${up ? UNIT_KO[up] : ''}</button>
         <button class="ctx-t" id="ctxUnit" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 단위 · 분석 방식">${UNIT_KO[S.unit]} 분석${chev}</button>
         <button class="ctx-s" data-do="unitStep" data-u="${dn || ''}"${dn ? ` title="한 단계 작게 — ${UNIT_KO[dn]} (${i + 2})"` : ' disabled'} aria-label="한 단계 작게">${dn ? UNIT_KO[dn] : ''} ›</button></div>
-      <div class="ctx-c"><button class="ctx-chip" id="ctxColor" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴">${S.color === 'none' ? '보기 없음' : '보기 · ' + COLOR_KO[S.color] + ' · ' + STD_KO[std()]}</button>${synActive() ? `<button class="ctx-chip on" id="ctxSyn" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴 — 구문 겹쳐 보기">구문 · ${SYN_SHORT[S.syn]}</button>` : ''}${PX.on ? '<button class="ctx-chip px" id="ctxPx" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 정밀분석">정밀분석</button>' : ''}${S.sim ? '<button class="ctx-chip px" id="ctxSim" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 의미 유사도">의미 유사도</button>' : ''}</div></div>`;
+      <div class="ctx-c"><button class="ctx-chip" id="ctxColor" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴">${S.color === 'none' ? '보기 없음' : '보기 · ' + COLOR_KO[S.color] + ' · ' + STD_KO[std()]}</button>${parActive() ? `<button class="ctx-chip on" id="ctxPar" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴 — 문장성분의 병렬 구조">병렬 · ${SC_KO[S.color]}</button>` : ''}${synActive() ? `<button class="ctx-chip on" id="ctxSyn" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴 — 구문 겹쳐 보기">구문 · ${SYN_SHORT[S.syn]}</button>` : ''}${PX.on ? '<button class="ctx-chip px" id="ctxPx" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 정밀분석">정밀분석</button>' : ''}${S.sim ? '<button class="ctx-chip px" id="ctxSim" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 의미 유사도">의미 유사도</button>' : ''}</div></div>`;
   }
 
   function paneAnalysis() {
@@ -1000,7 +1027,7 @@ LV_FILE('frontend/app.js', function () {
     // the unit chosen on the toolbar decides what this pane reads: 글 → 문단들, 문단 → 문장들, 문장 → 절·구, … 단어 → 형태소
     const X = { unit: S.unit, doc: S.doc, s, cur: whole && S.cur.pid == null ? Object.assign({}, S.cur, { pid: S.doc.paragraphs.findIndex(p => !p.fig && !p.heading && p.sids.length) }) : S.cur, syn: S.syn,
       stats: S.unit === 'doc' ? LVEngine.stats(S.doc) : null, sentById, similarity: LVEngine.similarity, posName, dictOf };
-    Object.assign(X, { synCard: S.synCard, color: S.color, tint: catList() ? synTint : null, colorName: catList() ? COLOR_KO[S.color] : '' });
+    Object.assign(X, { synCard: S.synCard, parLevel: SC.includes(S.color) ? S.color : 'role', parTint: parActive() ? parTint : null, color: S.color, tint: catList() ? synTint : null, colorName: catList() ? COLOR_KO[S.color] : '' });
     const unitAttn = whole && synActive() && S.syn === 'attn';   // 글 · 문단: attention between paragraphs / sentences
     X.attnQ = S.unit === 'doc' ? S.cur.pid : S.cur.sid;
     let h = ctxHead() + (whole ? LVInsight.pane(X) + (unitAttn ? LVInsight.syntaxCard(X) : '') : '');
@@ -1014,7 +1041,7 @@ LV_FILE('frontend/app.js', function () {
       <div id="glossOut" class="ai-out"></div>
       <div class="row"><button class="btn sm primary" data-do="gloss">문맥 속 뜻 보기</button><button class="btn sm" data-do="addVocab">단어장에 추가</button></div></div>`;
     }
-    if (!unitAttn && (synActive() || ['sent', 'clause', 'phrase'].includes(S.unit))) h += LVInsight.syntaxCard(X);
+    if (!unitAttn && (synActive() || parActive() || ['sent', 'clause', 'phrase'].includes(S.unit))) h += LVInsight.syntaxCard(X);
     const roleRow = [];
     s.words.forEach((w, k) => { if (w.pos === 'PUNCT' || w.pos === '부호') return; const last = roleRow[roleRow.length - 1]; if (last && last.r === w.role && w.role) last.t += (needSpace(s, s.words[k - 1], w) ? ' ' : '') + w.t; else roleRow.push({ r: w.role, t: w.t }); });
     h += `<div class="card" data-sec="roles"><h3>${whole ? '고른 문장의 성분' : '문장 성분 한눈에'}</h3><p class="quote">${esc(s.text)}</p>
@@ -1735,7 +1762,7 @@ LV_FILE('frontend/app.js', function () {
     if (a === 'homeAdd') return homeAdd();
     if (a === 'paste') return pasteDialog();
     if (a === 'dlProj') return downloadProject();
-    if (a === 'help') return dialog('단축키', `<table class="tok"><tr><td><span class="kbd">↑</span> <span class="kbd">↓</span> / <span class="kbd">K</span> <span class="kbd">J</span></td><td>이전·다음 문장(문단)</td></tr><tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>문장 안 이전·다음 단어</td></tr><tr><td><span class="kbd">1</span>–<span class="kbd">7</span></td><td>분석 단위: 글·문단·문장·절·구·단어·형태소</td></tr><tr><td><span class="kbd">C</span></td><td>보기 바꾸기: 없음·품사·문장성분(성분·구·절)</td></tr><tr><td><span class="kbd">M</span></td><td>의미 유사도 켜고 끄기 (분석 메뉴)</td></tr><tr><td><span class="kbd">Y</span></td><td>구문 겹쳐 보기: 끔·병렬·구 구조·성분 계층·어텐션</td></tr><tr><td><span class="kbd">B</span></td><td>페이지 넘김 켜고 끄기 (켜면 <span class="kbd">←</span> <span class="kbd">→</span> · <span class="kbd">Space</span> · <span class="kbd">PgUp</span> <span class="kbd">PgDn</span>로 넘기기)</td></tr><tr><td><span class="kbd">F</span></td><td>집중 모드</td></tr><tr><td><span class="kbd">Z</span></td><td>전체화면: 본문과 필기 도구만 (Esc로도 끝냄)</td></tr><tr><td><span class="kbd">T</span></td><td>번역 병기</td></tr><tr><td><span class="kbd">G</span></td><td>PDF 그림·표 접기·펼치기</td></tr><tr><td><span class="kbd">-</span> <span class="kbd">=</span></td><td>병기된 번역 글자 작게·크게</td></tr><tr><td><span class="kbd">V</span></td><td>필기: 선택·스크롤</td></tr><tr><td><span class="kbd">N</span> <span class="kbd">H</span> <span class="kbd">U</span> <span class="kbd">S</span></td><td>필기: 메모 · 형광펜 · 밑줄 · 취소선</td></tr><tr><td><span class="kbd">P</span> <span class="kbd">X</span> <span class="kbd">E</span></td><td>필기: 펜 · 텍스트 상자 · 지우개</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> / <span class="kbd">Y</span></td><td>필기 실행 취소 · 다시 실행</td></tr><tr><td><span class="kbd">A</span></td><td>문장 해설</td></tr><tr><td><span class="kbd">R</span></td><td>소리 내어 읽기</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Drive에 저장</td></tr><tr><td><span class="kbd">L</span></td><td>분석 · 보기 · 표시 패널 열고 닫기 (왼쪽)</td></tr><tr><td><span class="kbd">[</span> <span class="kbd">\\</span> <span class="kbd">]</span></td><td>문서함 · 도구 막대 · 분석 패널 접기/펼치기</td></tr><tr><td><span class="kbd">Esc</span></td><td>선택 해제</td></tr></table>`);
+    if (a === 'help') return dialog('단축키', `<table class="tok"><tr><td><span class="kbd">↑</span> <span class="kbd">↓</span> / <span class="kbd">K</span> <span class="kbd">J</span></td><td>이전·다음 문장(문단)</td></tr><tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>문장 안 이전·다음 단어</td></tr><tr><td><span class="kbd">1</span>–<span class="kbd">7</span></td><td>분석 단위: 글·문단·문장·절·구·단어·형태소</td></tr><tr><td><span class="kbd">C</span></td><td>보기 바꾸기: 없음·품사·문장성분(성분·구·절)</td></tr><tr><td><span class="kbd">M</span></td><td>의미 유사도 켜고 끄기 (분석 메뉴)</td></tr><tr><td><span class="kbd">Y</span></td><td>구문 겹쳐 보기: 끔·구 구조·성분 계층·어텐션</td></tr><tr><td><span class="kbd">W</span></td><td>병렬 구조 켜고 끄기 (문장성분의 성분·구·절에 따라)</td></tr><tr><td><span class="kbd">B</span></td><td>페이지 넘김 켜고 끄기 (켜면 <span class="kbd">←</span> <span class="kbd">→</span> · <span class="kbd">Space</span> · <span class="kbd">PgUp</span> <span class="kbd">PgDn</span>로 넘기기)</td></tr><tr><td><span class="kbd">F</span></td><td>집중 모드</td></tr><tr><td><span class="kbd">Z</span></td><td>전체화면: 본문과 필기 도구만 (Esc로도 끝냄)</td></tr><tr><td><span class="kbd">T</span></td><td>번역 병기</td></tr><tr><td><span class="kbd">G</span></td><td>PDF 그림·표 접기·펼치기</td></tr><tr><td><span class="kbd">-</span> <span class="kbd">=</span></td><td>병기된 번역 글자 작게·크게</td></tr><tr><td><span class="kbd">V</span></td><td>필기: 선택·스크롤</td></tr><tr><td><span class="kbd">N</span> <span class="kbd">H</span> <span class="kbd">U</span> <span class="kbd">S</span></td><td>필기: 메모 · 형광펜 · 밑줄 · 취소선</td></tr><tr><td><span class="kbd">P</span> <span class="kbd">X</span> <span class="kbd">E</span></td><td>필기: 펜 · 텍스트 상자 · 지우개</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> / <span class="kbd">Y</span></td><td>필기 실행 취소 · 다시 실행</td></tr><tr><td><span class="kbd">A</span></td><td>문장 해설</td></tr><tr><td><span class="kbd">R</span></td><td>소리 내어 읽기</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Drive에 저장</td></tr><tr><td><span class="kbd">L</span></td><td>분석 · 보기 · 표시 패널 열고 닫기 (왼쪽)</td></tr><tr><td><span class="kbd">[</span> <span class="kbd">\\</span> <span class="kbd">]</span></td><td>문서함 · 도구 막대 · 분석 패널 접기/펼치기</td></tr><tr><td><span class="kbd">Esc</span></td><td>선택 해제</td></tr></table>`);
     if (!S.proj) { toast('먼저 문서를 여세요.'); return; }
     const md = notesMarkdown();
     try {
@@ -1942,7 +1969,8 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
     else if (k === 'escape') { S.cur = { sid: null, wi: null, pid: null }; markCur(); paintVec(); renderLegend(); renderPane(); }
     else if (k === 'c') { const cs = ['none', 'pos', ...SC]; setColor(cs[(cs.indexOf(S.color) + 1) % cs.length]); }
     else if (k === 'm') toggleSim();
-    else if (k === 'y') { const o = ['off', ...LVInsight.SYN.map(x => x[0])]; setSyn(o[(o.indexOf(S.syn) + 1) % o.length]); }
+    else if (k === 'w') setPar(!S.par);
+    else if (k === 'y') { const o = ['off', ...LVInsight.LAYERS.map(x => x[0])]; setSyn(o[(o.indexOf(S.syn) + 1) % o.length]); }
     else if (k === 'f') toggleFocus();
     else if (k === 't') toggleTr();
     else if (k === 'g') toggleFig();

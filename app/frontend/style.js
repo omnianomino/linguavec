@@ -695,7 +695,7 @@ select,input[type=text],textarea{border-radius:10px}
 .cg-i{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font:14px/1.5 "Noto Serif KR",serif}
 .cg-i span{background:color-mix(in srgb,var(--sgc) 14%,var(--paper));border-radius:8px;padding:2px 8px}
 .cg-i span i{font:700 12px var(--ui);color:var(--sgc);margin-right:4px;font-style:normal}.cg-i em{font:600 12px var(--ui);color:var(--sgc);font-style:normal}
-.cg[data-g="1"],.syn-coord .w[data-sg="1"]{--sgc:#0A6CFF}.cg[data-g="2"],.syn-coord .w[data-sg="2"]{--sgc:#1E9E5A}.cg[data-g="3"],.syn-coord .w[data-sg="3"]{--sgc:#8E44D6}.cg[data-g="4"],.syn-coord .w[data-sg="4"]{--sgc:#E07A00}.cg[data-g="5"],.syn-coord .w[data-sg="5"]{--sgc:#0097A7}
+.cg[data-g="1"]{--sgc:#0A6CFF}.cg[data-g="2"]{--sgc:#1E9E5A}.cg[data-g="3"]{--sgc:#8E44D6}.cg[data-g="4"]{--sgc:#E07A00}.cg[data-g="5"]{--sgc:#0097A7}
 .brk{font:14px/2.3 "Noto Serif KR",serif}
 .bk{border:1.5px solid color-mix(in srgb,var(--pt,var(--mute)) 55%,transparent);border-radius:7px;padding:.15em .3em;margin:0 .1em;background:var(--pc,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .bk sub{font:700 9px var(--ui);color:var(--pt,var(--mute));margin-right:3px;vertical-align:top}
@@ -721,12 +721,7 @@ select,input[type=text],textarea{border-radius:10px}
 .amx i.q{outline:1.5px solid var(--ink)}
 .fine{font-size:11px;line-height:1.55}
 /* ===== 구문 views on the reading page ===== */
-.syn-coord .w[data-sg]{--sgc:var(--lv-red);background:color-mix(in srgb,var(--sgc) 15%,transparent);box-shadow:inset 0 -2px 0 var(--sgc);border-radius:0}
-.syn-coord .w[data-sb*=s]{border-top-left-radius:6px;border-bottom-left-radius:6px}
-.syn-coord .w[data-sb*=e]{border-top-right-radius:6px;border-bottom-right-radius:6px}
-.syn-coord .w[data-sb=c]{background:none;box-shadow:none;color:var(--sgc);font-weight:700}
-.syn-coord .w[data-sl]::before,.syn-tree .w[data-sl]::before{content:attr(data-sl);font:700 .56em/1 var(--ui);vertical-align:super;margin-right:2px;letter-spacing:0;white-space:nowrap}
-.syn-coord .w[data-sl]::before{color:var(--sgc)}
+.syn-tree .w[data-sl]::before{content:attr(data-sl);font:700 .56em/1 var(--ui);vertical-align:super;margin-right:2px;letter-spacing:0;white-space:nowrap}
 .syn-phrase .ph,.syn-phrase .w[data-px]{--pt:var(--mute);--pc:transparent;border:1.5px solid color-mix(in srgb,var(--pt) 50%,transparent);border-radius:7px;padding:0 .18em;margin:0 .06em;background:color-mix(in srgb,var(--pc) 70%,transparent);box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .syn-phrase .w[data-px]{display:inline}
 .syn-phrase .ph::after,.syn-phrase .w[data-px]::after{content:attr(data-k);font:700 .5em/1 var(--ui);color:var(--pt);vertical-align:sub;margin-left:2px;display:inline}
@@ -794,17 +789,9 @@ select,input[type=text],textarea{border-radius:10px}
 .legend .lg .par{font:700 10.5px/1 var(--ui);font-style:normal;opacity:1;padding:2px 5px;border-radius:980px;background:color-mix(in srgb,currentColor 13%,transparent);margin-left:1px}
 .legend .syn-tip{flex-basis:100%;padding:2px 4px 0;font-size:12px;line-height:1.45}
 @media (max-width:900px){.legend{border-radius:12px;padding:6px 8px}.legend .syn-tip{display:none}.legend .lg-syn{margin-left:2px;padding-left:8px}}
-/* ---- 구문 layer on the page, in the colours of the 보기 underneath (inline --sgc/--sgb, --pt/--pc, --rc come from the tint) ---- */
-.syn-coord [data-sg]{--sgc:var(--lv-red)}
-.syn-coord [data-sg="1"]{--sgc:#0A6CFF}.syn-coord [data-sg="2"]{--sgc:#1E9E5A}.syn-coord [data-sg="3"]{--sgc:#8E44D6}.syn-coord [data-sg="4"]{--sgc:#E07A00}.syn-coord [data-sg="5"]{--sgc:#0097A7}
-.syn-coord .w[data-sg],.syn-coord .sgap{--sgb:color-mix(in srgb,var(--sgc) 14%,transparent);--sgf:color-mix(in srgb,var(--sgc) 72%,transparent);background:var(--sgb);border-radius:0;box-shadow:inset 0 1.5px 0 var(--sgf),inset 0 -1.5px 0 var(--sgf);box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.syn-coord .w[data-sb=s]{box-shadow:inset 2.5px 0 0 var(--sgc),inset 0 1.5px 0 var(--sgf),inset 0 -1.5px 0 var(--sgf);border-radius:7px 0 0 7px;padding-left:.16em}
-.syn-coord .w[data-sb=e]{box-shadow:inset -2.5px 0 0 var(--sgc),inset 0 1.5px 0 var(--sgf),inset 0 -1.5px 0 var(--sgf);border-radius:0 7px 7px 0;padding-right:.16em}
-.syn-coord .w[data-sb=se]{box-shadow:inset 2.5px 0 0 var(--sgc),inset -2.5px 0 0 var(--sgc),inset 0 1.5px 0 var(--sgf),inset 0 -1.5px 0 var(--sgf);border-radius:7px;padding:0 .16em}
-.syn-coord .w[data-sb=c]{background:none;box-shadow:none;color:var(--sgc);font-weight:700}
-.syn-coord .w[data-sl]::before{color:var(--sgc);font-size:.62em;margin-right:3px}
-/* the rest of the words keep their colours, only paler, so the parallel pieces stand out */
-.syn-coord .s .w:not([data-sg]),.aw-on .w:not([data-aw]){background-image:linear-gradient(color-mix(in srgb,var(--paper) 64%,transparent),color-mix(in srgb,var(--paper) 64%,transparent))}
+/* ---- 구문 layer on the page, in the colours of the 보기 underneath (inline --pt/--pc, --rc come from the tint; 병렬 numbers take --pnc) ---- */
+/* 어텐션: the words looked at less are paler */
+.aw-on .w:not([data-aw]){background-image:linear-gradient(color-mix(in srgb,var(--paper) 64%,transparent),color-mix(in srgb,var(--paper) 64%,transparent))}
 .aw-on .w[data-aw=lo]{opacity:.8}
 .syn-attn .w[data-aw=q]{background:color-mix(in srgb,var(--lv-red) 12%,transparent)}
 .syn-tree .w[data-cr]{box-shadow:inset 0 -3px 0 var(--rc)}
@@ -1310,6 +1297,14 @@ body:not(.full) .full-x{display:none}
 /* the toolbar's panel button: what is chosen, for when the panel is closed (on phones always, as the drawer is closed there) */
 .side-tg .tb-l{gap:6px}
 @media (min-width:901px){body:not(.no-side) #vSide{display:none}.side-tg{min-width:0}}
+/* 보기 menu: what belongs to 문장성분 (the size it is read at, its 병렬 구조) hangs under its radio, joined by a line */
+:is(.pop,.side) .psub{margin:0 6px 6px 16px;padding:6px 0 2px 10px;border-left:2px solid color-mix(in srgb,var(--lv-red) 45%,transparent);display:flex;flex-direction:column;gap:4px}
+:is(.pop,.side) .psub .pseg{padding:2px 0 2px 2px;flex-wrap:wrap}
+:is(.pop,.side) .psub .pr.sw{padding-left:4px}
+/* 병렬 on the page: a circled number before each item, in the text colour (글자색) of the item's category — nothing else changes */
+.pnw{white-space:nowrap}
+.pn::before{content:attr(data-n)}
+.pn{--pnc:var(--ink);display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.55em;height:1.55em;padding:0 .32em;margin:0 .24em 0 .08em;border:1.5px solid var(--pnc);border-radius:99px;color:var(--pnc);background:var(--paper);font:700 .56em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:0;text-indent:0;vertical-align:.55em;user-select:none;-webkit-user-select:none;cursor:default}
 `;
   const st = document.createElement('style'); st.id = 'lvStyle'; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);

@@ -150,11 +150,18 @@ LV_FILE('frontend/insight.js', function (G) {
   function coord(s) {
     return cached(s, 'coord', () => {
       const W = s.words, groups = [];
-      const ph = s.phrases.slice().sort((a, b) => a.from - b.from);
+      let ph = s.phrases.slice().sort((a, b) => a.from - b.from);
       const clsOf = k => W[k] ? W[k].cls : -1;
       if (isKo(s)) {
         // 형태론과 통사론, 의미론: 와/과 · 쉼표 · 및 으로 이어진 체언들
-        const linkable = p => { const h = W[p.to - 1]; if (!h) return false; if (h.jk === 'c' || /^(와|과|이나|나|랑|이랑|하고)$/.test(h.josa || '')) return true; const nx = W[p.to]; return !h.josa && /^(명사|수사|대명사)$/.test(h.pos) && !!nx && (nx.t === ',' || nx.t === '·' || (nx.pos === '접속사' && LIST_KO.has(nx.t))); };
+        // a one-syllable noun + 와/과 that the analyser left whole (배와, 빵과: 와 after a vowel, 과 after a consonant) joins
+        // the list only when a list is already running before it, so 결과 · 성과 · 학과 stay nouns
+        const strict = w => !!w && (w.jk === 'c' || /^(와|과|이나|나|랑|이랑|하고)$/.test(w.josa || ''));
+        const loose = w => !!w && !w.josa && w.pos === '명사' && w.t.length === 2 && /[와과]$/.test(w.t) && /[가-힣]/.test(w.t[0]) && (((w.t.charCodeAt(0) - 0xAC00) % 28 === 0) === (w.t[1] === '와'));
+        const link = k => strict(W[k]) || (loose(W[k]) && k > 0 && link(k - 1));
+        // a noun phrase that runs over such a link is two items: "배와 포도를"
+        ph = ph.flatMap(p => { if (p.type !== 'NP') return [p]; const out = []; let a = p.from; for (let k = p.from; k < p.to - 1; k++) if (link(k)) { out.push(Object.assign({}, p, { from: a, to: k + 1 })); a = k + 1; } out.push(a === p.from ? p : Object.assign({}, p, { from: a })); return out; });
+        const linkable = p => { const h = W[p.to - 1]; if (!h) return false; if (link(p.to - 1)) return true; const nx = W[p.to]; return !h.josa && /^(명사|수사|대명사)$/.test(h.pos) && !!nx && (nx.t === ',' || nx.t === '·' || (nx.pos === '접속사' && LIST_KO.has(nx.t))); };
         let cur = null;
         for (let x = 0; x < ph.length; x++) {
           const p = ph[x], q = ph[x + 1];
@@ -214,6 +221,15 @@ LV_FILE('frontend/insight.js', function (G) {
             g.items[g.items.length - 1][1] = Math.max(u.to, e);
           }
         });
+        // bare verbs in a row, one of them read as a noun by the tagger: "annotate, compare, and summarize articles" —
+        // when the first item is a lone verb, each one-word piece between its commas is an item of its own
+        groups.forEach(g => {
+          if (g.kind !== 'VP') return;
+          const [a, b] = g.items[0]; if (W[a].pos !== 'VERB' || !W[a + 1] || W[a + 1].t !== ',') return;
+          const out = [[a, a + 1]];
+          for (let k = a + 1; k < b; k += 2) { if (W[k].t !== ',' || !W[k + 1] || k + 1 >= b || (W[k + 2] && k + 2 < b && W[k + 2].t !== ',')) return; g.conj.push(k); out.push([k + 1, k + 2]); }
+          g.items.splice(0, 1, ...out);
+        });
         for (let i = groups.length - 1; i >= 0; i--) if (!groups[i].any) groups.splice(i, 1);
         // both … and, either … or, neither … nor, not only … but also
         groups.forEach(g => { const a = g.items[0][0], b = W[a - 1], d = W[a]; [b, d].forEach(x => { if (x && /^(both|either|neither)$/i.test(x.t) && !g.conj.includes(x.i)) { g.conj.push(x.i); g.corr = x.t.toLowerCase(); if (x === d) g.items[0][0]++; } }); });
@@ -236,6 +252,36 @@ LV_FILE('frontend/insight.js', function (G) {
     });
   }
   const KIND = { NP: '명사(구)', VP: '서술어', ADJP: '형용사(구)', PP: '전치사구', ADVP: '부사(구)', clause: '절' };
+
+  /* ---------- 병렬, read at the size 문장성분 is read at ----------
+     성분 · 구: words and phrases joined inside one 성분 ("사과와 배를", "read, annotate, and summarize"); 절: clauses joined
+     as equals. On the page each item gets a circled number in the text colour of its own category (tint → { fg, name, on }):
+     no highlight, no frame — the colours of the 보기 underneath stay as they are. */
+  function parallels(s, level) { return coord(s).filter(g => (level === 'clause') === (g.kind === 'clause')); }
+  const parWant = g => g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v';
+  function paintPar(root, doc, level, tint) {
+    root.querySelectorAll('.pnw').forEach(b => { const n = b.querySelector('.pn'); if (n) n.remove(); b.replaceWith(...b.childNodes); });
+    if (!doc || !level) return;
+    const byId = {}; doc.sentences.forEach(s => byId[s.id] = s);
+    root.querySelectorAll('.s[data-sid]').forEach(se => {
+      const s = byId[se.dataset.sid]; if (!s) return;
+      parallels(s, level).forEach(g => {
+        const cs = g.items.map(([a, b]) => tint && tint(s, spanHead(s, a, b, parWant(g)), g));
+        if (tint && !cs.some(c => c && c.on)) return;   // every category of this group is switched off in the 보기 menu
+        g.items.forEach(([a, b], i) => {
+          let k = a; while (k < b && PUNCT(s.words[k])) k++;
+          const e = se.querySelector(`.w[data-i="${k}"]`); if (!e) return;
+          // the number is drawn by CSS (no text: copying and the page's reading position stay as they were), and it is
+          // held to its word in one unbreakable box, so it never stays behind at the end of a line
+          const c = cs[i], n = document.createElement('span'), box = document.createElement('span');
+          n.className = 'pn'; n.dataset.n = i + 1; n.setAttribute('aria-hidden', 'true');
+          if (c) n.style.setProperty('--pnc', c.fg);
+          n.dataset.tip = `병렬 ${i + 1} / ${g.items.length} · ${c ? c.name : KIND[g.kind] || g.kind}${g.corr ? ' · ' + g.corr : ''}`;
+          box.className = 'pnw'; e.before(box); box.append(n, e);
+        });
+      });
+    });
+  }
 
   /* ---------- 성분 구조와 계층: clause → 성분 → 구 → 단어 ---------- */
   function tree(s) {
@@ -361,23 +407,7 @@ LV_FILE('frontend/insight.js', function (G) {
       const s = byId[se.dataset.sid]; if (!s) return;
       const el = {}; se.querySelectorAll('.w[data-i]').forEach(e => el[e.dataset.i] = e);
       const at = k => el[k], col = (a, b, want) => tint ? tint(s, spanHead(s, a, b, want)) : null;
-      if (mode === 'coord') coord(s).forEach(g => {
-        const tip = `${KIND[g.kind] || g.kind} 병렬${g.role ? ' · ' + ROLE[g.role] : ''} (${g.items.length}개)`;
-        let first = null;
-        g.items.forEach(([a, b], ii) => {
-          const c = col(a, b, g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v'); if (!ii) first = c;
-          const ks = []; for (let k = a; k < b; k++) if (at(k) && !PUNCT(s.words[k])) ks.push(k);
-          ks.forEach((k, x) => {
-            const e = at(k); e.dataset.sg = g.n % 6; e.dataset.sb = (x === 0 ? 's' : '') + (x === ks.length - 1 ? 'e' : ''); paintVar(e, '--sgc', '--sgb', c);
-            if (!x) { e.dataset.sl = NUMS[ii] || String(ii + 1); e.title = tip; }
-            // the space between two words of one item joins the frame, so the item reads as one piece
-            const t = x ? e.previousSibling : null;
-            if (t && t.nodeType === 3 && /^\s+$/.test(t.textContent) && t.previousSibling === at(ks[x - 1])) { const sp = document.createElement('span'); sp.className = 'sgap'; sp.dataset.sg = g.n % 6; paintVar(sp, '--sgc', '--sgb', c); t.replaceWith(sp); sp.appendChild(t); }
-          });
-        });
-        g.conj.forEach(k => { const e = at(k); if (e && !PUNCT(s.words[k])) { e.dataset.sg = g.n % 6; e.dataset.sb = 'c'; paintVar(e, '--sgc', '--sgb', first); } });
-      });
-      else if (mode === 'phrase') {
+      if (mode === 'phrase') {
         s.phrases.forEach(p => {
           const c = tint ? tint(s, headWord(s, p)) : null;
           if (s.lang === 'en' || s.px) { const e = at(p.from); const box = e && e.closest('.ph'); if (box && box.contains(at(p.to - 1) || e)) paintVar(box, '--pt', '--pc', c); return; }
@@ -679,24 +709,27 @@ LV_FILE('frontend/insight.js', function (G) {
   }
 
   /* ---------- the syntax card (pane) ---------- */
-  const SYN = [['coord', '병렬 구조'], ['phrase', '구 구조'], ['tree', '성분 계층'], ['attn', '어텐션']];
+  const SYN = [['coord', '병렬 구조'], ['phrase', '구 구조'], ['tree', '성분 계층'], ['attn', '어텐션']];   // the pane's tabs
+  const LAYERS = SYN.filter(x => x[0] !== 'coord');   // what can be laid over the page; 병렬 is a part of 문장성분
+  const PAR_NONE = { role: '나란히 이어진 같은 성분', phrase: '나란히 이어진 구', clause: '대등하게 이어진 절' };
   const tintStyle = (c, fg, bg) => c ? `${fg}:${c.fg};${bg}:${c.bg}` : '';
   const tintTag = c => c && c.name ? `<span class="tag ct" style="--cc:${c.fg};--cb:${c.bg}">${esc(c.name)}</span>` : '';
   function synSeg(mode) { return `<div class="segm" role="radiogroup" aria-label="구문 겹쳐 보기">${SYN.map(([k, n]) => `<button role="radio" data-do="syn" data-v="${k}" aria-checked="${k === mode}">${n}</button>`).join('')}</div>`; }
   function syntaxCard(X) {
-    const mode = X.syn && X.syn !== 'off' ? X.syn : (X.synCard || 'coord');
+    // the card last chosen (a layer, or 병렬 under 문장성분); 글 · 문단 with 어텐션 on read attention between units
+    const mode = (X.unit === 'doc' || X.unit === 'para') && X.syn === 'attn' ? 'attn' : (X.synCard || 'coord');
     if (mode === 'attn' && (X.unit === 'doc' || X.unit === 'para')) return attnUnitCard(X);
     const s = X.s; if (!s) return '';
     const tint = X.tint ? (k => X.tint(s, k)) : null;
     let body = '';
     if (mode === 'coord') {
-      const gs = coord(s);
+      const lv = X.parLevel || 'role', gs = parallels(s, lv);
       body = gs.length ? gs.map(g => {
-        const cols = g.items.map(([a, b]) => tint && tint(spanHead(s, a, b, g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v')));
+        const cols = g.items.map(([a, b]) => X.parTint ? X.parTint(s, spanHead(s, a, b, parWant(g)), g) : tint && tint(spanHead(s, a, b, parWant(g))));
         const names = [...new Set(cols.filter(Boolean).map(c => c.name))];
         return `<div class="cg" data-g="${g.n % 6}"${cols[0] ? ` style="${tintStyle(cols[0], '--sgc', '--sgb')}"` : ''}><div class="cg-h"><b>${KIND[g.kind] || g.kind} 병렬</b>${cols[0] ? names.map(n => tintTag(cols.find(c => c && c.name === n))).join('') : g.role ? `<span class="tag" style="background:var(--r-${g.role})">${ROLE[g.role]}</span>` : ''}<small>${g.items.length}개${g.corr ? ' · 상관 접속 ' + esc(g.corr) : ''}</small></div><div class="cg-i">${g.items.map(([a, b], i) => `<span${cols[i] ? ` style="${tintStyle(cols[i], '--sgc', '--sgb')}"` : ''}><i>${NUMS[i] || i + 1}</i>${esc(join(s, a, b))}</span>`).join(`<em>${esc(g.conj.map(k => s.words[k] && s.words[k].t).filter(t => t && t !== ',').slice(0, 1)[0] || ',')}</em>`)}</div></div>`;
       }).join('')
-        : '<p class="muted">이 문장에서는 나란히 이어진 성분을 찾지 못했습니다. 쉼표나 and·or, 와·과·및으로 이어진 말이 병렬 구조입니다.</p>';
+        : `<p class="muted">이 문장에서는 ${PAR_NONE[lv]}을 찾지 못했습니다. ${lv === 'clause' ? '-고 · -며 · -지만, and · but · or로 대등하게 이어진 절' : '쉼표나 and · or, 와 · 과 · 및으로 이어진 말'}이 병렬 구조입니다. 보기 메뉴의 문장성분에서 성분 · 구 · 절을 바꿔 보세요.</p>`;
     } else if (mode === 'phrase') {
       const br = (c, ci) => { const phs = s.phrases.filter(p => p.from >= c.from && p.to <= c.to).sort((a, b) => a.from - b.from); let h = '', k = c.from; phs.forEach(p => { if (p.from > k) h += `<span class="bw">${esc(join(s, k, p.from))}</span>`; const t = tint && tint(headWord(s, p)); h += `<span class="bk" data-k="${esc(p.type)}"${t ? ` style="${tintStyle(t, '--pt', '--pc')}"` : ''}><sub>${esc(p.type)}</sub>${esc(join(s, p.from, p.to))}</span>`; k = p.to; }); if (k < c.to) h += `<span class="bw">${esc(join(s, k, c.to))}</span>`; return `<span class="bk cl" data-t="${c.type}"><sub>${c.type === 'main' ? 'S' : "S'"} ${CL[c.type]}</sub>${h}</span>`; };
       body = `<div class="brk">${s.clauses.map(br).join(' ')}</div><p class="muted">NP 명사구 · VP 동사구 · PP 전치사(부사격)구 · ADJP 형용사(관형)구 · ADVP 부사구. 바깥 괄호는 절(S)입니다.${tint ? ' 괄호 색은 지금 보기의 색을 따릅니다.' : ''}</p>`;
@@ -761,5 +794,5 @@ LV_FILE('frontend/insight.js', function (G) {
       <p class="muted fine">규칙 기반 추정입니다 — 같은 낱말(어휘 사슬), 앞을 가리키는 지시어, 연결어·요약 표지, 거리를 점수로 매긴 뒤 소프트맥스로 나눈 값으로, 언어 모델의 실제 어텐션 가중치는 아닙니다. 각 ${w}이 다른 ${w}들에 나눠 준 주의를 합하면 100%입니다.</p></div></section>`;
   }
 
-  G.LVInsight = { coord, chunks, tree, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN };
+  G.LVInsight = { coord, parallels, paintPar, chunks, tree, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
 });
