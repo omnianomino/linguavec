@@ -443,17 +443,23 @@ LV_FILE('gas/web.js', function (G) {
     return names.some(n => typeof src[n] !== 'function') ? null : names.map(n => [n, lean(n, src[n].toString())]);
   }
   /* The copy is only there to run, and the server keeps at most 380 KB of it once packed: it leaves out notes that are
-     there only to be read — in the style sheet (CSS comments) and the lines of notes in the reader, the engine and the page view. Nothing else changes. */
+     there only to be read — CSS comments in the style sheet, and in every script the lines that are a note and nothing
+     else. A line inside a `…` string is text, not a note, so it is kept (the backticks before it are counted); the page's
+     markup (page.js) is one such string and is left whole. Nothing else changes. (2026-12-20: the reader, the engine and
+     the page view alone no longer left room once the 분석 · 보기 · 표시 panel came.) */
   function lean(n, t) {
     if (n === 'frontend/style.js') return t.replace(/\/\*[\s\S]*?\*\//g, '');
-    if (!/^(frontend\/(pager|app)|backend\/engine)\.js$/.test(n)) return t;
-    const out = []; let note = false;
+    if (n === 'frontend/page.js') return t;
+    const out = []; let note = false, tick = 0;
     for (const l of t.split('\n')) {
       const s = l.trim();
       if (note) { if (s.endsWith('*/')) note = false; else if (s.includes('*/')) return t; continue; }   // (code after a note: keep all)
-      if (s.startsWith('//')) continue;
-      if (s.startsWith('/*') && !s.includes('*/', 2)) { note = true; continue; }
-      if (s.startsWith('/*') && s.endsWith('*/') && s.indexOf('*/', 2) === s.length - 2) continue;
+      if (tick % 2 === 0) {
+        if (s.startsWith('//')) continue;
+        if (s.startsWith('/*') && !s.includes('*/', 2)) { note = true; continue; }
+        if (s.startsWith('/*') && s.endsWith('*/') && s.indexOf('*/', 2) === s.length - 2) continue;
+      }
+      tick += (l.replace(/\\`/g, '').match(/`/g) || []).length;
       out.push(l);
     }
     return note ? t : out.join('\n');
