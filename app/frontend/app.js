@@ -349,7 +349,12 @@ LV_FILE('frontend/app.js', function () {
   const EN_P = { NOUN: 'noun', PROPN: 'noun', PRON: 'pron', NUM: 'num', VERB: 'verb', AUX: 'aux', ADJ: 'adj', ADV: 'adv', ADP: 'adp', CCONJ: 'conj', SCONJ: 'conj', DET: 'det', INTJ: 'intj' };
   function posKeys(s, w) {
     if (s.lang === 'ko') {
+      // 물질적인 · 학생인: 체언 + 이다 is a 명사 with its 조사; 크게 · 다르게: the 부사형 of a 형용사/동사 keeps its 품사
+      if (w.pos === '관형형' && (w.m || []).some(m => /서술격조사/.test(m.l || ''))) return ['noun', 'noun'];
       if (w.pos === '관형형') { const k = w.aj || (w.m || []).some(m => /형용사/.test(m.l || m.p)) ? 'adj' : 'verb'; return [k, k]; }
+      if (w.pos === '부사' && w.gp) { const k = w.gp === '형용사' ? 'adj' : 'verb'; return [k, k]; }
+      if (w.pos === '서술격' && /^\d/.test(w.lemma || w.t)) return ['num', 'num'];
+      if (w.pos === '서술격' && w.m && w.m[0] && /^(대명사|수사)$/.test(w.m[0].p)) { const k = w.m[0].p === '대명사' ? 'pron' : 'num'; return [k, k]; }   // 언제였는지, 그것이다
       if (w.pos === '접속사') return ['adv', 'conj'];
       const k = KO_P[w.pos] || null; return [k, k === 'josa' ? null : k];
     }

@@ -74,6 +74,8 @@ LV_FILE('backend/engine.js', function (G) {
     PART: ['not', "n't", 'to'],
   };
   const COPULA = new Set('is am are was were be been being become becomes became seem seems seemed appear appears remain remains look looks'.split(' '));
+  const NOUN_PREP = new Set('of about between among regarding concerning toward towards versus'.split(' '));   // after a noun these belong to it
+  const ADJ_PREP = new Set('with to of from about than as for'.split(' '));                                  // consistent with, similar to, as … as
   const UPOS_FROM_TAG = [
     ['ProperNoun', 'PROPN'], ['Pronoun', 'PRON'], ['Determiner', 'DET'], ['Preposition', 'ADP'],
     ['Conjunction', 'CCONJ'], ['Copula', 'AUX'], ['Auxiliary', 'AUX'], ['Modal', 'AUX'], ['Negative', 'PART'],
@@ -151,16 +153,16 @@ LV_FILE('backend/engine.js', function (G) {
   // these also end ordinary nouns (평가, 정도, 정의, 결과 …): after one syllable they count only for a noun that stands alone
   const WEAK = set('이 가 은 는 도 의 로 나 만 과 와 란 랑 께 뿐 대로 같이 보다 라는 라고 라도 라서 라면 이란');
   const STRONG = ['에서부터', '으로부터', '에게서', '에서는', '에서도', '에서의', '에게는', '에게도', '에서', '에게', '으로', '에는', '에도', '까지', '부터', '를', '을'];
-  const ONE_NOUN = set('것 수 때 곳 등 점 말 일 책 집 삶 힘 글 눈 손 몸 길 뜻 값 돈 물 불 땅 꿈 법 줄 데 바 뿐 밖 속 앞 뒤 옆 위 밑 끝 날 뇌 팀 앱 암 병 빛 맛 숲 꽃 밤 봄 뼈 키 코 입 팔 옷 밥 술 쌀 쪽 편 탓 채 척 듯 터 분 명 개 번 건 해 년 월 차 둘 셋 넷 안');
+  const ONE_NOUN = set('것 수 때 곳 등 점 말 일 책 집 삶 힘 글 눈 손 몸 길 뜻 값 돈 물 불 땅 꿈 법 줄 데 바 뿐 밖 속 앞 뒤 비 산 피 표 차 방 죄 잠 적 장 부 절 항 권 회 셈 김 덕 옆 위 밑 끝 날 뇌 팀 앱 암 병 빛 맛 숲 꽃 밤 봄 뼈 키 코 입 팔 옷 밥 술 쌀 쪽 편 탓 채 척 듯 터 분 명 개 번 건 해 년 월 차 둘 셋 넷 안');
   const LOC_ONE = set('간 외 중 후 전 초 말 측 시 내 상 하');
   const KO_PRON = set('이 그 저 나 너 누 이것 그것 저것 여기 거기 저기 우리 저희 너희 그들 그녀 이들 자신 자기 누구 무엇 어디 언제 이곳 그곳 저곳 이때 그때 이쪽 그쪽 당신 본인 아무 이것들 그것들');
   const PRON_GA = { 내가: '나', 네가: '너', 제가: '저' };
   const KO_NUM = set('하나 둘 셋 넷 다섯 여섯 일곱 여덟 아홉 첫째 둘째 셋째 넷째 수십 수백 수천 몇몇');
   const KO_CONJ = set('그리고 그러나 하지만 그래서 따라서 또는 혹은 그러므로 그런데 즉 및 또한 그러면 그렇지만 그럼에도 한편 반면 더구나 게다가 아울러 나아가 그리하여 요컨대 예컨대 가령 다만 왜냐하면 그래도 그러니까 그러면서');
-  const KO_ADV = set('매우 아주 너무 정말 다시 천천히 빨리 함께 같이 모두 이미 아직 항상 자주 가끔 결코 거의 특히 또 더 가장 잘 못 곧 늘 이제 먼저 바로 많이 조금 오히려 비록 만약 마치 ' +
+  const KO_ADV = set('오래 일부러 조금씩 하나씩 밤새 매우 아주 너무 정말 다시 천천히 빨리 함께 같이 모두 이미 아직 항상 자주 가끔 결코 거의 특히 또 더 가장 잘 못 곧 늘 이제 먼저 바로 많이 조금 오히려 비록 만약 마치 ' +
     '더욱 훨씬 점차 점점 다소 약간 보다 그대로 반드시 단지 오직 비로소 더불어 이른바 소위 대개 종종 때때로 우선 역시 과연 아마 만일 설령 도리어 차라리 심지어 전혀 별로 그다지 대략 각각 각기 직접 스스로 저절로 일찍 오랫동안 그동안 한동안 ' +
     '이처럼 그처럼 이같이 이렇게 그렇게 어떻게 왜 얼마나 아무리 그만큼 이만큼 가까이 멀리 널리 굳이 일일이 낱낱이 더욱이 일찍이 달리 홀로 따로 함부로 제대로 이대로 때로 실로 새로 서로 주로 대체로 날로 없이 불과 그만 이만 ' +
-    '언제나 적어도 아무래도 결국 물론 비교적 가급적 최대한 최소한 꼭 좀 꽤 덜 다 흔히 극히 여전히 당연히 분명히');
+    '언제나 적어도 아무래도 결국 물론 비교적 가급적 최대한 최소한 꼭 좀 꽤 덜 다 흔히 극히 여전히 당연히 분명히 이어서 이어');
   const KO_DET = set('이 그 저 이런 그런 저런 어떤 모든 각 새 헌 여러 몇 한 두 세 네 본 전 현 총 약 타 매 무슨 어느 온갖 오랜 옛 첫 맨 여타');
   const DET_RISKY = set('본 전 현 총 약 타 매 각 새 한 두 세 네');
   /* nouns that look like a stem with a particle or an ending */
@@ -173,13 +175,13 @@ LV_FILE('backend/engine.js', function (G) {
     '광고 경고 사고 창고 권고 참고 최고 해고 예고 제고 재고 선고 숙고 신고 문서 순서 질서 정서 도서 독서 부서 비서 증서 저서 안내서 ' +
     '언어 단어 용어 영어 국어 주어 술어 표어 자아 유아 영아 이해 피해 견해 오해 방해 침해 손해 저해 화해 분해 폐해 재해 공해 독해 상해 ' +
     '참여 기여 부여 관여 잉여 증여 대여 급여 수여 제한 권한 무한 유한 기한 북한 남한 극한 역할 분할 관할 행운 기운 불운 어른 가운데 어머니 할머니 ' +
-    '지난해 이듬해 고려 배려 우려 염려 격려 장려 모친 부친 양친 선친 강아지 송아지 망아지 바가지 저하 이하 지하 영하 부하 산하 휘하 천하 귀하 각하 낙하 투하 침하 인하 여지 해지 무기한 무제한 성역할');
-  const NOUN_TAIL = set('결과 효과 평가 국가 증가 차이 사이 추이 주의 경로 제한 권한 역할 측면 화면 장면 국면 이해 피해 견해 오해 방해 침해 손해 재해');
+    '지난해 이듬해 고려 배려 우려 염려 격려 장려 문의 모친 부친 양친 선친 강아지 송아지 망아지 바가지 저하 이하 지하 영하 부하 산하 휘하 천하 귀하 각하 낙하 투하 침하 인하 여지 해지 무기한 무제한 성역할');
+  const NOUN_TAIL = set('결과 효과 평가 국가 증가 차이 사이 추이 주의 경로 제한 권한 역할 측면 화면 장면 국면 이해 피해 견해 오해 방해 침해 손해 재해 장치 위치 조치 가치 수치 정치 배치 설치 일치 처치 ');
   const tailNoun = t => t.length > 3 && (NOUN_TAIL.has(t.slice(-2)));
   const JEOK2 = set('사적 공적 법적 양적 질적 동적 정적 내적 외적 물적 인적 심적 미적 영적 극적 시적 지적');
   /* predicate stems */
   const VT = /(?:하|되|시키|드리|[어아워와려혀라러해여져커빠켜겨껴뤄춰눠꺼써펴쳐]지)$/;
-  const V_SET = set('보 주 오 가 나 두 쓰 크 서 내 대 세 이루 미치 가지 지니 다루 이끄 만드 나타나 드러나 일어나 벗어나 늘어나 생겨나 태어나 뛰어나 살아가 나아가 이어가 따르 이르 다르 부르 모르 흐르 오르 고르 누르 기르 빠르 느리 나쁘 바쁘 기쁘 슬프 아프 올바르 ' +
+  const V_SET = set('보 주 오 가 나 두 쓰 크 서 내 대 세 빼 이루 미치 가지 지니 다루 이끄 만드 나타나 드러나 일어나 벗어나 늘어나 생겨나 태어나 뛰어나 살아가 나아가 이어가 따르 이르 다르 부르 모르 흐르 오르 고르 누르 기르 빠르 느리 나쁘 바쁘 기쁘 슬프 아프 올바르 ' +
     '마치 거치 끼치 그치 펼치 가르치 느끼 여기 즐기 맡기 남기 옮기 이기 생기 비추 낮추 맞추 갖추 늦추 멈추 감추 바꾸 키우 채우 세우 배우 싸우 피우 태우 깨우 보이 높이 줄이 늘이 들이 붙이 속이 죽이 먹이 기울이 움직이 받아들이 쓰이 놓이 쌓이 모이 ' +
     '나타내 드러내 보내 지내 끝내 밝혀내 찾아내 해내 살펴보 바라보 알아보 돌아보 찾아보 지나 만나 떠나 끝나 자라 바라 놀라 모자라 알리 늘리 올리 돌리 살리 걸리 열리 달리 밀리 풀리 흘리 불리 버리 내리 다니 지키 일으키 가리키 나누 다투 겨루 미루 ' +
     '사라지 떨어지 이어지 벌어지 넘어서 들어서 나서 앞서 맞서 건너 잇따르 뒤따르 아니 ' +
@@ -191,6 +193,19 @@ LV_FILE('backend/engine.js', function (G) {
   const L_STEM = set('들 열 만들 이끌 늘 줄 벌 풀 밀 물 끌 알 살 걸 놀 불 팔 멀 길 울 굴 헐 빌 썰 털 흔들 기울 머물 서둘 거들 떠들 베풀 시들 물들 깃들 길들 힘들 낯설 거칠 둥글 가늘 드물');
   const lstem = st => L_STEM.has(st) || (st.length > 2 && /(만들|이끌|흔들)$/.test(st));
   const vtail = st => { for (let k = 2; k <= 4 && k < st.length; k++) if (V_SET.has(st.slice(-k))) return true; return false; };
+  /* 뛰어놀 · 지켜보 · 따라가: a verb joined to another by -어/-아. Only where an ending already says "predicate"
+     (뛰어놀고, 지켜보기), never to tell a bare noun from a verb (바나나는) */
+  const COMP_TAIL = set('보 주 가 오 내 놓 두 버리 놀 나 서 들 올리 내리 넣');
+  const compV = st => {
+    if (!st || st.length < 3) return false;
+    for (let k = 1; k < st.length; k++) {
+      const code = st.charCodeAt(k - 1) - 0xAC00;
+      if (code < 0 || code > 11171 || code % 28) continue;
+      if ([0, 1, 4, 6, 9, 14].includes(Math.floor(code / 28) % 21) && COMP_TAIL.has(st.slice(k))) return true;   // ㅏ ㅐ ㅓ ㅕ ㅘ ㅝ
+    }
+    return false;
+  };
+  const isPredX = st => isPred(st) || compV(st);
   function isPred(st) {
     if (!st || KO_NOUN.has(st) || KO_PRON.has(st)) return false;
     const c = lastCh(st), g = jong(c);
@@ -201,13 +216,13 @@ LV_FILE('backend/engine.js', function (G) {
   }
   const I_VERB = set('보 높 줄 들 붙 죽 속 먹 끓 늘 숙 녹 벌 쓰 놓 쌓 모 섞 묶 꼬 깎 덮 트 짜 기울 움직 망설 끄덕 반짝 속삭 받아들 덧붙 끌어들 길들 깃들 곁들 사들 드높 내보 엿보 선보 돋보');
   const iVerb = h => I_VERB.has(h) || [2, 3, 4].some(k => h.length > k && I_VERB.has(h.slice(-k)));
-  const ADJ_ST = set('없 같 많 적 크 작 높 낮 깊 넓 좁 길 짧 좋 나쁘 다르 멀 빠르 느리 드물 옳 그르 아니 싶 젊 밝 바쁘 기쁘 슬프 아프 예쁘 올바르 바르 굵 얇 맑 붉 싫 늦 가늘 둥글 거칠 힘들 낯설');
+  const ADJ_ST = set('어리 그렇 이렇 저렇 어떻 없 같 많 적 크 작 높 낮 깊 넓 좁 길 짧 좋 나쁘 다르 멀 빠르 느리 드물 옳 그르 아니 싶 젊 밝 바쁘 기쁘 슬프 아프 예쁘 올바르 바르 굵 얇 맑 붉 싫 늦 가늘 둥글 거칠 힘들 낯설');
   const ADJ_TAIL = /(롭|스럽|답|쉽|렵|겁|깝|맙|갑|럽|둡|볍|없)$/;
-  const ADJ_HA = set('중요 필요 다양 가능 불가능 유사 동일 상이 적절 적합 타당 명확 분명 정확 강력 복잡 단순 유용 유의 유리 불리 심각 충분 부족 풍부 긴밀 밀접 친밀 독특 특별 특이 일정 유일 유효 건강 안전 위험 편리 불편 확실 불확실 불가피 미미 현저 탁월 우수 열악 취약 민감 신중 엄격 광범위 뚜렷 깨끗 조용 ' +
+  const ADJ_HA = set('따뜻 무력 만 깨끗 조용 시원 친절 행복 불행 건강 위험 안전 편리 불편 유명 화려 소중 익숙 비슷 서늘 포근 넉넉 순수 엄격 솔직 정직 성실 겸손 공평 공정 평범 평온 한가 무관 유능 무능 우수 미묘 모호 애매 다급 신중 신선 중요 필요 다양 가능 세심 신속 꾸준 무난 상세 자세 용이 유연 생생 선명 절실 간절 시급 쾌적 단단 튼튼 꼼꼼 엄밀 현명 정당 부당 합당 적당 과도 생소 빈번 미세 미약 미흡 충실 진지 심오 온화 원만 막연 희미 흐릿 깔끔 똑똑 친숙 수월 난처 허술 부실 극심 막강 치열 격렬 불가능 유사 동일 상이 적절 적합 타당 명확 분명 정확 강력 복잡 단순 유용 유의 유리 불리 심각 충분 부족 풍부 긴밀 밀접 친밀 독특 특별 특이 일정 유일 유효 건강 안전 위험 편리 불편 확실 불확실 불가피 미미 현저 탁월 우수 열악 취약 민감 신중 엄격 광범위 뚜렷 깨끗 조용 ' +
     '강 약 흔 착 선 악 급 순 독 상당 대단 당연 마땅 곤란 난해 모호 애매 불분명 불명확 불완전 완전 온전 건전 공정 불공정 평등 불평등 동등 균등 비슷 유능 무능 무관 무의미 유의미 성실 진실 솔직 정직 친절 익숙 능숙 미숙 원활 활발 다정 냉정 차분 침착 소중 귀중 중대 막대 거대 방대 광대 위대 견고 확고 단호 완벽 철저 치밀 정밀 세밀 면밀 정교 간단 간결 간편 편안 불안 행복 불행 우울 자유');
-  const VSYL = set('나 보 주 가 오 서 쓰 크 루 치 지 이 끼 우 르 누 꾸 내 리 기 키 히 추 두 하 되 대 세 뜨 끄 트 프 쁘 싸 짜 라 니 으 그 뉘 뀌 시');
+  const VSYL = set('나 보 주 가 오 서 쓰 크 루 치 지 이 끼 우 르 누 꾸 내 리 기 키 히 추 두 하 되 대 세 뜨 끄 트 프 쁘 싸 짜 라 니 으 그 뉘 뀌 시 뛰 쉬 튀 휘 켜 펴 져 쳐');
   const UNC = { 해: '하', 돼: '되', 져: '지', 쳐: '치', 켜: '키', 혀: '히', 려: '리', 껴: '끼', 겨: '기', 여: '이', 펴: '피', 봐: '보', 줘: '주', 춰: '추', 꿔: '꾸', 눠: '누', 뤄: '루', 둬: '두', 써: '쓰', 커: '크', 떠: '뜨', 꺼: '끄', 와: '오', 셔: '시' };
-  const R_IRR = { 이르러: '이르', 서둘러: '서두르', 머물러: '머무르', 달라: '다르', 몰라: '모르', 불러: '부르', 흘러: '흐르', 올라: '오르', 골라: '고르', 눌러: '누르', 길러: '기르', 일러: '이르', 빨라: '빠르', 갈라: '가르', 잘라: '자르', 발라: '바르', 둘러: '두르', 질러: '지르', 굴러: '구르', 따라: '따르', 치러: '치르' };
+  const R_IRR = { 퍼: '푸', 이르러: '이르', 서둘러: '서두르', 머물러: '머무르', 달라: '다르', 몰라: '모르', 불러: '부르', 흘러: '흐르', 올라: '오르', 골라: '고르', 눌러: '누르', 길러: '기르', 일러: '이르', 빨라: '빠르', 갈라: '가르', 잘라: '자르', 발라: '바르', 둘러: '두르', 질러: '지르', 굴러: '구르', 따라: '따르', 치러: '치르' };
   const U_VERB = set('배 세 키 채 싸 피 태 깨 외 메 비 치 지');
   // 해 → 하, 보여 → 보이, 달라 → 다르, 어려워 → 어렵: the stem behind a syllable that has swallowed -어/-아
   function unc(head, c) {
@@ -287,14 +302,21 @@ LV_FILE('backend/engine.js', function (G) {
     else if (o.a) { ls = unc(head, c); fl = '어간+연결어미'; }
     const hd = stem.length > 1 && ls.length === stem.length && /[하되]$/.test(ls);                // 분석 + 했
     const m = (hd ? [M(head, '어근'), M(c, '어간', fl)] : [M(stem, '어간', fl)]).concat(pre, tail);
-    const adj = ADJ_ST.has(ls) || ADJ_TAIL.test(ls) || (ls.length > 1 && /하$/.test(ls) && (ADJ_HA.has(ls.slice(0, -1)) || (!!o.plain && !pre.length && ls === stem)));
+    // 있다 (존재) is a 형용사; as a 보조용언 after -고/-어 (뛰어놀고 있다) tagKorean makes it a verb again
+    const adj = ADJ_ST.has(ls) || ls === '있' || ADJ_TAIL.test(ls) || (ls.length > 1 && /하$/.test(ls) && (ADJ_HA.has(ls.slice(0, -1)) || (!!o.plain && !pre.length && ls === stem)));
     return W(core, o.pos || (ls === '이' ? '서술격' : adj ? '형용사' : '동사'), ls + '다', m, adj ? { aj: 1 } : null);
   }
   // 종결: -다, -ㄴ다/-는다, -었다, -습니다/-ㅂ니다, -어요, -ㄹ까
   function koFinal(core, ctx) {
     let m;
     if ((m = /^(.+?)(습니다|습니까)$/.exec(core))) return koVerb(core, m[1], [[m[2], '종결어미']], {}, ctx);
+    if ((m = /^(.+?)(는구나|로구나|구나)$/.exec(core)) && (m[2] !== '구나' || /이$/.test(m[1]) || isPred(m[1]))) return koVerb(core, m[1], [[m[2], '종결어미']], { noun: 1 }, ctx);   // 풍경이구나, 먹는구나
     if ((m = /^(.+)(니다|니까)$/.exec(core)) && jong(lastCh(m[1])) === 17) return koVerb(core, m[1], [[m[2], '종결어미']], { b: 1 }, ctx);
+    // 무엇이 다른가, 하는가, 버렸네, 좋네요: question and exclamation endings after a predicate stem
+    if ((m = /^(.+?)(는가|은가|네요|네)$/.exec(core)) && !KO_NOUN.has(core) && (jong(lastCh(m[1])) === 20 || (m[2].charAt(0) === '는' ? isPredX(m[1]) || V_SET.has(m[1]) : m[2] === '은가' ? jong(lastCh(m[1])) > 0 && isPred(m[1]) : isPredX(m[1]))))
+      return koVerb(core, m[1], [[m[2], '종결어미']], {}, ctx);
+    if ((m = /^(.+)(.)가$/.exec(core)) && jong(m[2]) === 4 && isPred(m[1] + rejong(m[2], 0)) && !KO_NOUN.has(core) && !ctx.nouns.has(core))
+      return koVerb(core, m[1] + m[2], [['가', '종결어미']], { n: 1 }, ctx);                                // 다른가 = 다르 + ㄴ가
     if (core.length > 1 && core.endsWith('다')) {
       const body = core.slice(0, -1), c = lastCh(body), head = body.slice(0, -1), g = jong(c), E = [['다', '종결어미']];
       if (g < 0) return null;
@@ -333,7 +355,8 @@ LV_FILE('backend/engine.js', function (G) {
     if ((m = CONN_RE.exec(core))) {
       const st = m[1], e = m[2], g = jong(lastCh(st));
       // 한국어도 · 언어야 are nouns with a particle: -어도/-어야 only after a stem that is known to be a predicate
-      const ok = e === '다가' ? !/에$/.test(st) && isPred(st) : e === '어서' || e === '아서' ? g > 0 || isPred(st) : /^[어아]/.test(e) ? isPred(st) : true;
+      // 재어야 · 베어서: -어 after a stem with no 받침 joins no noun (a noun takes 여야 · 이어서), so any such stem is a predicate
+      const ok = e === '다가' ? !/에$/.test(st) && isPred(st) : e === '어서' || e === '아서' ? g > 0 || isPred(st) : /^[어아]/.test(e) ? isPred(st) || (g === 0 && !/이$/.test(st)) : true;
       if (ok) return C(koVerb(core, st, [[e, E]], { noun: 1 }, ctx), e);
     }
     if ((m = CONTR_RE.exec(core))) {
@@ -352,9 +375,9 @@ LV_FILE('backend/engine.js', function (G) {
       if (q) { q.t = core; q.m.push(M(c, E)); q.conn = '다' + c; return q; }
     }
     const cop = p === '이' && (head.length > 2 || ONE_NOUN.has(head.charAt(0))) && !iVerb(head.slice(0, -1));
-    if (c === '고' && (isPred(head) || cop)) return C(koVerb(core, head, [['고', E]], {}, ctx), '고');
+    if (c === '고' && (isPredX(head) || cop)) return C(koVerb(core, head, [['고', E]], {}, ctx), '고');
     if (c === '며') return C(koVerb(core, head, [['며', E]], { noun: 1 }, ctx), '며');
-    if (c === '면' && (isPred(head) || cop)) return C(koVerb(core, head, [['면', E]], {}, ctx), '면');
+    if (c === '면' && (isPredX(head) || cop)) return C(koVerb(core, head, [['면', E]], {}, ctx), '면');
     if (c === '니' && (VT.test(head) || head === '보' || cop)) return C(koVerb(core, head, [['니', E]], {}, ctx), '니');
     if (c === '서' && SEO.has(p) && (head.length > 1 || /[가서나써]/.test(p))) return C(koVerb(core, head, [['서', E]], { a: 1 }, ctx), '어서');
     if (core.endsWith('하여') || core.endsWith('되어')) return C(koVerb(core, head, [[c, E]], {}, ctx), '어');
@@ -368,7 +391,7 @@ LV_FILE('backend/engine.js', function (G) {
     return null;
   }
   // 관형형 without a particle look-alike: 중요한, 어려운, 다른, 주어진, 나타난 … (only before another word)
-  const ADN_W = { 큰: '크', 긴: '길', 먼: '멀', 낯선: '낯설', 만든: '만들', 지닌: '지니', 느낀: '느끼', 여긴: '여기', 아닌: '아니', 이끈: '이끌', 깨달은: '깨닫', 가질: '가지', 이룰: '이루', 미칠: '미치', 나타날: '나타나', 다룰: '다루', 따를: '따르', 줄일: '줄이', 높일: '높이', 지닐: '지니', 만들: '만들' };
+  const ADN_W = { 큰: '크', 긴: '길', 먼: '멀', 낯선: '낯설', 만든: '만들', 지닌: '지니', 느낀: '느끼', 여긴: '여기', 아닌: '아니', 이끈: '이끌', 깨달은: '깨닫', 가질: '가지', 이룰: '이루', 미칠: '미치', 나타날: '나타나', 다룰: '다루', 따를: '따르', 줄일: '줄이', 높일: '높이', 지닐: '지니', 만들: '만들', 이러한: '이러하', 그러한: '그러하', 저러한: '저러하', 어떠한: '어떠하', 쓴: '쓰', 뺀: '빼', 잰: '재', 낸: '내', 녹슨: '녹슬', 쓸: '쓰', 뺄: '빼', 잴: '재', 녹슬: '녹슬', 든: '들' };
   const ADN_POST = set('대한 관한 의한 위한 통한 인한 향한 따른 비한');
   const B_PRE = set('려 로 다 까 거 서 쉬 더 추 벼 미 고 러 가 두');
   const B_TWO = set('쉬운 더운 추운 미운 고운');
@@ -379,7 +402,7 @@ LV_FILE('backend/engine.js', function (G) {
     if (jong(c) < 0 || tailNoun(t) || (KO_NOUN.has(t.slice(-2)) && !(n === 3 && /(기한|제한|유한|분할|관할|역할)$/.test(t)))) return null;
     const A = w => { w.pos = '관형형'; if (ADN_POST.has(t)) w.aux = true; return w; };
     const fused = o => A(koVerb(t, t, [], Object.assign({ fl: F }, o), ctx));
-    if (ADN_W[t]) return A(W(t, '관형형', ADN_W[t] + '다', [M(t, '어간', F)], /^[큰긴먼]$/.test(t) ? { aj: 1 } : null));
+    if (ADN_W[t]) return A(W(t, '관형형', ADN_W[t] + '다', [M(t, '어간', F)], /^[큰긴먼]$|[러떠]한$/.test(t) || ADJ_ST.has(ADN_W[t]) ? { aj: 1 } : null));
     if (c === '는' && jong(p) > 0) return A(koVerb(t, head, [['는', ETM]], {}, ctx));                                  // 있는, 맺는
     if ((c === '은' || c === '을') && (A_ANY.has(p) || (n === 2 && c === '은' && A_ONE_EUN.has(head)))) return A(koVerb(t, head, [[c, ETM]], {}, ctx));
     if (c === '던' && (isPred(head) || jong(p) === 20)) return A(koVerb(t, head, [['던', ETM]], {}, ctx));
@@ -399,21 +422,98 @@ LV_FILE('backend/engine.js', function (G) {
       (cn === '룬' && /[이다]/.test(p)) || (cn === '인' && iVerb(head));
     return hit ? fused(g8 ? { l: 1 } : { n: 1 }) : null;
   }
+  /* 명사형 -기 of a predicate (높이기 위한, 일반화하기에는, 지켜보기만, 두기로) is still a 동사/형용사; nouns made with
+     -기 that the dictionary lists (읽기, 크기, 시기) stay nouns. A two-syllable one needs a particle that says so. */
+  const NOUN_GI = set('읽기 쓰기 듣기 말하기 글쓰기 크기 세기 보기 주기 기기 무기 용기 시기 초기 말기 중기 후기 전기 동기 계기 위기 경기 공기 인기 일기 향기 분위기 얘기 이야기 내기 달리기 줄넘기 더하기 빼기 곱하기 나누기 받아쓰기 띄어쓰기 물기 열기 온기 한기 습기 냉기 굵기 밝기 세기 높낮이');
+  const IM_NOUN = set('책임 연임 재임 부임 취임 퇴임 신임 담임 일임 위임 방임 전임 후임 소임 선임 모임 사임 해임 겸임 유임 중임 초임 역임');
+  function giVerb(core, st, j, ctx) {
+    if (st.length < 2 || !st.endsWith('기') || NOUN_GI.has(st) || NOUN_GI.has(st.slice(-3)) || KO_NOUN.has(st)) return null;
+    const pre = st.slice(0, -1);
+    // 도구이기도 (하다), 학생이기 때문에: 체언 + 이다 in its -기 form
+    if (pre.length > 1 && /이$/.test(pre) && !iVerb(pre.slice(0, -1)) && !isPredX(pre) && j && /^(도|만|는|조차|라도|까지|에|로|를|가|때문)$/.test(j.f)) {
+      const n = pre.slice(0, -1), w = W(core, '서술격', n + '이다', nounM(n, nounPos(n)).concat([M('이기', '조사', '서술격조사+명사형어미'), M(j.f, '조사', JLAB[j.k])]));
+      w.cgi = j.f; return w;
+    }
+    if (!(isPredX(pre) || V_SET.has(pre) || vtail(pre)) || (st.length < 3 && !(j && /^(에|에는|로|로는|만|도|조차)$/.test(j.f)))) return null;
+    const w = koVerb(core, pre, [['기', '명사형어미']], {}, ctx);
+    if (w.pos !== '동사' && w.pos !== '형용사') return null;
+    if (j) { w.m.push(M(j.f, '조사', JLAB[j.k])); w.josa = j.f; w.jk = j.k; }
+    w.nm = true; return w;
+  }
   function koWord(core, ctx) {
+    const head0 = s => s.slice(0, -1);
     const one = (pos, x) => W(core, pos, core, [M(core, pos)], x);
-    if (!/[가-힣]/.test(core)) return /^\d/.test(core) ? one('수사') : one('명사');
+    if (!/[\p{L}\p{N}]/u.test(core)) return W(core, '부호', core, []);                                     // a bullet (•) or a dash standing alone
+    if (!/[가-힣]/.test(core)) return one(/^\d/.test(core) ? '수사' : '명사', { bare: 1, known: 1 });          // AI, SNS, 2020: run on to the noun after
+    // '반드시 줄어든다'가 · '보장되지 않는다'이다: a quoted word with a 조사 (or 이다) after the closing mark keeps its own class
+    const qm = /^([가-힣]+)(['"’”」』])([가-힣]{1,3})$/.exec(core);
+    if (qm) {
+      const q = koWord(qm[1], ctx), jq = JOSA.find(j => j.f === qm[3]);
+      if (jq || qm[3] === '이다') {
+        q.t = core; delete q.bare;
+        q.m = (q.m && q.m.length ? q.m : [M(qm[1], q.pos)]).concat([M(qm[2], '부호'), M(qm[3], '조사', jq ? JLAB[jq.k] : '서술격조사')]);   // the pieces spell the word, quote mark included
+        if (jq) { q.josa = qm[3]; q.jk = jq.k; delete q.final; delete q.conn; } else q.final = true;
+        return q;
+      }
+    }
     if (KO_CONJ.has(core)) return one('접속사');
     if (KO_ADV.has(core)) return one('부사');
     if (KO_NUM.has(core)) return one('수사');
     if (KO_DET.has(core)) return one('관형사', { det: 1 });
-    if (KO_PRON.has(core)) return one('대명사');
+    if (KO_PRON.has(core)) return one('대명사', { bare: 1, known: 1 });
     if (PRON_GA[core]) return W(core, '대명사', PRON_GA[core], [M(core.slice(0, -1), '대명사'), M('가', '조사', JLAB.s)], { josa: '가', jk: 's' });
+    let w = giVerb(core, core, null, ctx);                                                                  // 높이기 (위한), 되기
+    if (w) return w;
     if (KO_NOUN.has(core) || ctx.nouns.has(core) || tailNoun(core)) return nounW(core, core, null, null, { known: 1 });
     const r = findJosa(core);
-    if (/^\d/.test(core)) return r && /^\d/.test(r.stem) && !(/\d$/.test(r.stem) && /^[만이가도나]/.test(r.j.f)) ? nounW(core, r.stem, r.j, '수사') : one('수사');
-    let w = koFinal(core, ctx);
+    if (/^\d/.test(core)) {
+      if (r && /^\d/.test(r.stem) && !(/\d$/.test(r.stem) && /^[만이가도나]/.test(r.j.f))) return nounW(core, r.stem, r.j, '수사');
+      const v = koConn(core, ctx) || koFinal(core, ctx);                                                    // 24.5세였고: a number with 이다
+      if (v && v.pos === '서술격') { if (!v.conn) v.final = true; return v; }
+      return one('수사', { bare: 1, known: 1 });
+    }
+    w = koFinal(core, ctx);
     if (w) { w.final = true; return w; }
     if ((w = koConn(core, ctx))) return w;
+    // 무너뜨리는지, 높은지, 있었는지: -는지 · -은지 (간접 의문) follow only a predicate (a noun takes 인지)
+    const nj = /^(.+?)(는지|은지)(는|도|를|가|조차)?$/.exec(core);
+    if (nj && (nj[2] === '는지' || jong(lastCh(nj[1])) > 0) && !KO_PRON.has(nj[1]) && !KO_NOUN.has(nj[1])) {
+      w = koVerb(core, nj[1], [[nj[2], '연결어미']].concat(nj[3] ? [[nj[3], '조사', '보조사']] : []), {}, ctx);
+      if (w.pos === '동사' || w.pos === '형용사' || (w.pos === '서술격' && /였$|이었$/.test(nj[1]))) { w.nj = true; return w; }   // 언제였는지: 언제 + 이었 + 는지
+    }
+    // 효과적인지는, 사실인지를: a noun + 이다 + -ㄴ지 (메타인지, 자기인지 stay nouns)
+    const inj = /^(.+?)인지(는|도|를|가|조차|의)?$/.exec(core);
+    if (inj && inj[1].length > 1 && /^[가-힣]+$/.test(inj[1]) && !/(메타|자기|사회|공간|시각|청각|감각|지각|얼굴|음성|문자|패턴|대인|정서|자아|타인)$/.test(inj[1])) {
+      w = W(core, '서술격', inj[1] + '이다', nounM(inj[1], nounPos(inj[1])).concat([M('인지', '조사', '서술격조사+연결어미')], inj[2] ? [M(inj[2], '조사', '보조사')] : []));
+      w.nj = true; return w;
+    }
+    // 쓰라고 있는, 풀라는 조건, 먹으라고: -(으)라고 · -(으)라는 after a verb stem quote a command (학교라고 is a noun + 라고)
+    const qc = /^(.+?)(으라고|라고|으라는|라는|으라며|라며|으라면|라면)$/.exec(core);
+    if (qc && !KO_NOUN.has(qc[1]) && !ctx.nouns.has(qc[1]) && !KO_PRON.has(qc[1])) {
+      const st = qc[1], e = qc[2], g = jong(lastCh(st));
+      const ok = e.charAt(0) === '으' ? g > 0 && g !== 8 && (A_ANY.has(lastCh(st)) || (st.length === 1 && A_ONE.has(st)) || isPred(st)) : (g === 0 && (V_SET.has(st) || vtail(st) || compV(st) || VT.test(st))) || lstem(st);
+      if (ok) {
+        const adn = /라는$/.test(e);
+        w = koVerb(core, st, [[e, adn ? '관형사형어미' : '연결어미']], adn ? { pos: '관형형' } : {}, ctx);
+        if (!adn) w.conn = e.replace(/^으/, ''); return w;
+      }
+    }
+    // 있냐고 묻다, 되리라고 믿다: a quoted question or guess after a predicate stem
+    const qq = /^(.+?)(느냐고|으냐고|냐고|느냐는|냐는|냐며|으리라고|리라고|으리라는|리라는)$/.exec(core);
+    if (qq && !KO_NOUN.has(qq[1]) && (isPredX(qq[1]) || V_SET.has(qq[1]) || jong(lastCh(qq[1])) === 20)) {
+      const adn = /는$/.test(qq[2]);
+      w = koVerb(core, qq[1], [[qq[2], adn ? '관형사형어미' : '연결어미']], adn ? { pos: '관형형' } : {}, ctx);
+      if (!adn) w.conn = qq[2]; return w;
+    }
+    // 큰데, 간데: -ㄴ데 written in one syllable with the stem (크 + ㄴ데)
+    if (core.length > 1 && core.endsWith('데') && jong(lastCh(head0(core))) === 4 && !KO_NOUN.has(core) && isPred(head0(core).slice(0, -1) + rejong(lastCh(head0(core)), 0))) {
+      w = koVerb(core, head0(core), [['데', '연결어미']], { n: 1 }, ctx); w.conn = '는데'; return w;
+    }
+    // 기다리고, 지나가고: -고 after a stem of two or more syllables with no 받침 (a noun there would take 이고)
+    if (/^(.+)고$/.test(core) && core.length > 2 && jong(lastCh(head0(core))) === 0 && !/(이|라|다|냐|자|요|까|마|더)$/.test(head0(core)) && !KO_NOUN.has(core) && !KO_NOUN.has(head0(core)) && !ctx.nouns.has(head0(core)) && !ctx.nouns.has(core) && !KO_CONJ.has(core)) {
+      w = koVerb(core, head0(core), [['고', '연결어미']], {}, ctx); w.conn = '고'; return w;
+    }
+    if (/^아니(라|라서|라면|고|며|면|어서|어도|지만|므로)$/.test(core)) { w = koVerb(core, '아니', [[core.slice(2), '연결어미']], {}, ctx); w.conn = core.slice(2); return w; }   // A가 아니라 B
     const c = lastCh(core), head = core.slice(0, -1);
     const sx = /^(.+서)(는|도|만)$/.exec(core);                                                              // 간과해서는 (안 된다), 하면서도
     if (sx && !KO_NOUN.has(sx[1]) && !ctx.nouns.has(sx[1]) && (w = koConn(sx[1], ctx))) { w.t = core; w.m.push(M(sx[2], '조사', '보조사')); return w; }
@@ -423,8 +523,24 @@ LV_FILE('backend/engine.js', function (G) {
     }
     if (r) {
       const st = r.stem, f = r.j.f, p = lastCh(st), ETM = '관형사형어미';
+      if ((w = giVerb(core, st, r.j, ctx))) return w;                                                         // 일반화하기에는, 지켜보기만, 두기로
+      // 요인임을: 요인 + 이다 (명사형 -ㅁ) + 을, a clause that says what something is
+      if (st.length > 2 && st.endsWith('임') && !IM_NOUN.has(st.slice(-2)) && !KO_NOUN.has(st) && !iVerb(st.slice(0, -1)))
+        return W(core, '서술격', st.slice(0, -1) + '이다', nounM(st.slice(0, -1), nounPos(st.slice(0, -1))).concat([M('임', '조사', '서술격조사+명사형어미'), M(f, '조사', JLAB[r.j.k])]));
+      // 누구나 · 무엇이든 · 어디라도: 보조사 after a question word, not 접속조사
+      if (/^(누구|무엇|어디|아무|언제)$/.test(st) && /^(이?나|이?든지?|이?라도)$/.test(f)) { w = nounW(core, st, r.j); w.jk = 'x'; w.m[w.m.length - 1].l = JLAB.x; return w; }
+      // 쓰라고 있는, 풀라는 조건: -(으)라고 · -(으)라는 after a verb stem quote a command
+      if (/^(라고|라는|라며|라면|란)$/.test(f) && !KO_NOUN.has(st) && !ctx.nouns.has(st) && (V_SET.has(st) || (st.length > 1 && isPredX(st)) || (st.length === 1 && lstem(st)))) {
+        w = koVerb(core, st, [[f, f === '라는' || f === '란' ? ETM : '연결어미']], f === '라는' || f === '란' ? { pos: '관형형' } : {}, ctx);
+        if (f !== '라는' && f !== '란') w.conn = f; return w;
+      }
+      // 사람이라고 (믿는다): 이다 + the quoting ending of a 인용절, not the 인용격조사 that follows a quotation ('예'라고)
+      if (/^(이라고|라고|이라)$/.test(f) && !/['"’”」』]$/.test(st)) { w = W(core, '서술격', st + '이다', nounM(st, nounPos(st)).concat([M(f, '조사', '서술격조사+인용어미')])); w.conn = '라고'; return w; }
       const noun = KO_NUM.has(st) || KO_PRON.has(st) || ONE_NOUN.has(st) || KO_NOUN.has(st) || tailNoun(st);
-      if ((f === '는' || f === '라는') && !noun && isPred(head)) {                                        // 하는, 나타나는: 관형형
+      // 실패했을, 받았는지는: a 받침 ㅆ (했 · 었 · 았 · 였 · 겠) ends no noun, so this is a predicate
+      if (jong(p) === 20 && p !== '있' && /^(을|은|는|는지|는지는|는지도|는지를|는지가)$/.test(f))
+        return koVerb(core, st, [[f, f === '을' || f === '은' || f === '는' ? ETM : '연결어미']], f.length < 2 ? { pos: '관형형' } : {}, ctx);
+      if ((f === '는' || f === '라는') && !noun && isPredX(head)) {                                       // 하는, 나타나는, 따라가는: 관형형
         w = koVerb(core, head, [['는', ETM]], { pos: '관형형' }, ctx);
         if (f === '는' && ctx.nouns.has(st)) w.alt = nounW(core, st, r.j);                                 // 가지는: 두 가지는 / 을 가지는
         return w;
@@ -435,7 +551,7 @@ LV_FILE('backend/engine.js', function (G) {
     }
     if (core.length > 2 && core.endsWith('없이')) return one('부사');
     if (c === '히' && core.length > 1 && jong(lastCh(head)) >= 0) return W(core, '부사', core, [M(head, '어근'), M('히', '접미사')]);
-    if (c === '게' && isPred(head)) { w = koVerb(core, head, [['게', '연결어미']], {}, ctx); w.pos = '부사'; return w; }   // 크게, 분명하게
+    if (c === '게' && isPred(head)) { w = koVerb(core, head, [['게', '연결어미']], {}, ctx); w.gp = w.pos; w.pos = '부사'; return w; }   // 크게, 분명하게 (gp: the 형용사/동사 that the 품사 보기 shows)
     if (c === '기' && /^(하|되)$|.(하|되|했|됐|였|았|었|겠)$/.test(head)) { w = koVerb(core, head, [['기', '명사형어미']], {}, ctx); w.pos = '동사'; return w; }   // 측정하였기 (때문이다)
     return nounW(core, core, null);
   }
@@ -460,6 +576,47 @@ LV_FILE('backend/engine.js', function (G) {
     for (let i = 0; i < out.length; i++) {
       let w = out[i]; const nx = out[i + 1], pv = out[i - 1];
       if (w.pos === '부호') continue;
+      // "AI 에", "Weber 는", "F/A-18 이": a 조사 set apart from a Latin word or a number (PDFs often put a space there)
+      const jt = pv && pv.eo !== w.eo && /[A-Za-z0-9)%]$/.test(pv.t) && JOSA.find(j => j.f === w.t);
+      if (jt) { put(i, W(w.t, '조사', w.t, [M(w.t, '조사', JLAB[jt.k])], { josa: w.t, jk: jt.k, jtok: 1 })); continue; }
+      // 내 잘못, 제 생각: 나 · 저 + 의
+      if ((w.t === '내' || w.t === '제') && w.bare && nx && /^(명사|대명사)$/.test(nx.pos) && /^[가-힣]/.test(nx.t)) { put(i, W(w.t, '대명사', w.t === '내' ? '나' : '저', [M(w.t, '대명사', '대명사+관형격조사')], { josa: '의', jk: 'g' })); continue; }
+      // 길이 미끄럽다: 길 + 이, not the noun 길이 (length), when a predicate or an adverb follows at once
+      if (w.t === '길이' && w.known && nx && (nx.pos === '부사' || nx.final || nx.conn || /^(동사|형용사)$/.test(nx.pos))) { put(i, nounW('길이', '길', JOSA.find(j => j.f === '이'))); continue; }
+      // 높이는 데, 하는 것: a 관형형 that looks like noun + 는, before a 의존명사
+      const dep = nx && (nx.lemma || nx.t).replace(/이다$/, '');
+      if (w.josa === '는' && w.jk === 't' && nx && /^(명사|서술격)$/.test(nx.pos) && /^(데|것|수|바|줄|듯|뿐|때문|법|채|척|만큼|대로)$/.test(dep) && (isPredX(w.t.slice(0, -1)) || V_SET.has(w.t.slice(0, -1))) && !KO_PRON.has(w.t.slice(0, -1))) {
+        put(i, koVerb(w.t, w.t.slice(0, -1), [['는', '관형사형어미']], { pos: '관형형' }, ctx)); continue;
+      }
+      // 다를 수 있다, 먹을 때, 그럴 리가: a 의존명사 needs a 관형어, so 을 · 를 before it is the -ㄹ ending, not a 조사
+      const depL = nx && /^(것|수|리|때|뿐|듯|줄|만큼)(이|을|은|도|만|이다|으로|과|가|는|를|에|에는|밖에|이었다|일|인)?$/.test(nx.t) && (nx.t.charAt(0) !== '수' || /^(있|없)/.test((out[i + 2] || {}).t || ''));
+      if (depL && (w.josa === '을' || w.josa === '를') && w.t.length > 1) {
+        // 다를 = 다르 + ㄹ in one syllable (the reader shows a word by its pieces, so it stays one piece)
+        const st = w.josa === '를' ? w.t.slice(0, -1) + '르' : w.t.slice(0, -1);
+        const v = put(i, w.josa === '를' ? W(w.t, '관형형', st + '다', [M(w.t, '어간', '어간+관형사형어미')]) : koVerb(w.t, st, [['을', '관형사형어미']], { pos: '관형형' }, ctx));
+        if (ADJ_ST.has(st) || (v.m || []).some(m => /형용사/.test(m.l || ''))) v.aj = 1;
+        if (/^수/.test(nx.t)) v.vp = nx.vp = true;
+        continue;
+      }
+      // 4 부는, 9 장과, 네 부는: a one-syllable 의존명사 (counter) with its 조사 after a number
+      if (pv && w.bare && w.t.length > 1 && (/^\d[\d.,]*$/.test(pv.t) || (pv.pos === '관형사' && /^(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|몇|여러|수십|수백)$/.test(pv.t)) || KO_NUM.has(pv.t))) {
+        const jc = JOSA.filter(j => /^(은|는|이|가|을|를|과|와|의|에|도|만|로|으로|에서|에게|까지|부터|보다|마다|씩)$/.test(j.f) && w.t.endsWith(j.f) && w.t.length - j.f.length === 1 && !KO_NOUN.has(w.t)).sort((a, b) => b.f.length - a.f.length)[0];
+        if (jc) { put(i, nounW(w.t, w.t.slice(0, 1), jc)); continue; }
+      }
+      // 다섯 가지, 일곱 개: a 수사 straight before a noun is a 수관형사
+      if (w.pos === '수사' && !w.josa && /^[가-힣]+$/.test(w.t) && nx && /^(명사|서술격)$/.test(nx.pos) && /^[가-힣]/.test(nx.t)) { put(i, W(w.t, '관형사', w.t, [M(w.t, '관형사', '수관형사')])); continue; }
+      // 해 본, 해 주다: 하다 + -어 before a 보조용언
+      if ((w.t === '해' || (/^[가사타서펴켜]$/.test(w.t) && w.bare)) && nx && (/^(보|본|봤|볼|봐|주|준|줘|줄|줬|버리|버린|놓|놓은|두|둔|온|왔|오|가|간|갔)/.test(nx.t) || (w.t === '서' && /^있/.test(nx.t))) && (nx.final || nx.conn || nx.det || /^(동사|형용사|관형형|관형사)$/.test(nx.pos))) {
+        const v = put(i, koVerb(w.t, w.t, [], { a: 1 }, ctx)); v.conn = /^[가사타]$/.test(w.t) ? '아' : '어'; v.aux = true;
+        if (nx.pos === '관형사' && nx.t === '본') put(i + 1, W('본', '관형형', '보다', [M('본', '어간', '어간+관형사형어미')]));
+        continue;
+      }
+      // 두기로 한 결정: -기로 하다
+      if (w.t === '한' && pv && pv.nm && pv.josa === '로') { put(i, W('한', '관형형', '하다', [M('한', '어간', '어간+관형사형어미')])); continue; }
+      // 받아 적은, 써 둔: after a -아/-어 verb, 적은/적을 is 적다 "write", a verb (적은 양 stays "few")
+      if (/^적[은을]$/.test(w.t) && w.pos === '관형형' && w.aj && pv && pv.conn && /^[아어]$/.test(pv.conn)) { delete w.aj; continue; }
+      // 잘못 알다: a 부사 before a predicate (잘못을 is the noun)
+      if (w.t === '잘못' && w.bare && nx && (nx.final || nx.conn || /^(동사|형용사|관형형)$/.test(nx.pos))) { put(i, W('잘못', '부사', '잘못', [M('잘못', '부사')])); continue; }
       // 아, 네! — an exclamation that stands alone at the start (감탄사), not a noun
       if (!out.slice(0, i).some(q => q.pos !== '부호') && nx && /^[,!]$/.test(nx.t) && INTJ_KO.has(w.t)) { put(i, W(w.t, '감탄사', w.t, [M(w.t, '감탄사')])); continue; }
       if (w.alt) { if (!pv || /^(관형사|수사|관형형)$/.test(pv.pos)) w = put(i, w.alt); else delete w.alt; }
@@ -470,7 +627,7 @@ LV_FILE('backend/engine.js', function (G) {
         continue;
       }
       const mj = (w.bare || w.josa) && nx && /^(않|못|말|아니)/.test(nx.t) && /^(.+)지(는|도|만|를)?$/.exec(w.t);
-      if (mj && (isPred(mj[1]) || /.이$/.test(mj[1]))) {                       // 하지 않다, 되지는 않는다
+      if (mj && (isPred(mj[1]) || /.이$/.test(mj[1]) || (/^(않|못하|못했|못한|못할|못하기|말)/.test(nx.t) && !KO_NOUN.has(w.t) && !KO_NOUN.has(mj[1])))) {   // 알아차리지 못하다: before 않다 · 못하다 · 말다 any stem                       // 하지 않다, 되지는 않는다
         w = put(i, koVerb(w.t, mj[1], [['지', '연결어미']].concat(mj[2] ? [[mj[2], '조사', '보조사']] : []), {}, ctx));
         w.conn = '지'; w.aux = true; continue;
       }
@@ -485,8 +642,15 @@ LV_FILE('backend/engine.js', function (G) {
     // 본용언 + 보조용언 (읽고 있다, 하지 않는다, 하게 되다) and -ㄹ 수 있다 stay one predicate
     out.forEach((w, i) => {
       const nx = out[i + 1], pv = out[i - 1];
+      // 지켜보기만 했다, 도구이기도 하다: -기 + 보조사 + 하다 is one predicate
+      if ((w.nm || w.cgi) && nx && /^(만|도|는|조차|라도|까지)$/.test(w.josa || w.cgi || '') && /^(하|한|할|했|해|합|하였|함)/.test(nx.t)) { w.conn = '기'; w.aux = true; }
+      // 참여하게 되었다 · 웃게 만든다: -게 before 되다/만들다 is part of the predicate, not a 부사
+      if (w.gp && nx && /^(되|된|될|됐|돼|만들|만든|만드)/.test(nx.t) && (nx.final || nx.conn || /^(동사|형용사|관형형)$/.test(nx.pos))) { w.pos = w.gp; w.conn = '게'; w.aux = true; delete w.gp; }
       if (w.conn && !w.aux && nx && nx.pos !== '부호' && AUX_CONN.has(w.conn)) {
-        if (/^(있|없|않|못하|싶)/.test(nx.t)) w.aux = true;
+        if (/^(있|없|않|못하|싶)/.test(nx.t)) {
+          w.aux = true;
+          if (/^있/.test(nx.t) && (w.conn === '고' || w.conn === '어') && nx.aj) { if (nx.pos === '형용사') nx.pos = '동사'; delete nx.aj; }   // 읽고 있다, 앉아 있다: 보조동사
+        }
         else if (w.conn !== '고' && /^(하|한|할|했|해|되|된|될|됐|보|본|볼|봤|주|준|줄|줬|오|온|올|왔|가|간|갈|갔|내|낸|낼|냈|두|둔|놓|버리|버린|나가)/.test(nx.t) && (nx.final || nx.conn || /^(동사|형용사|관형형)$/.test(nx.pos))) w.aux = true;
       }
       if (/^수(가|는|도|만|조차)?$/.test(w.t) && pv && nx && /^(있|없)/.test(nx.t)) {
@@ -498,7 +662,7 @@ LV_FILE('backend/engine.js', function (G) {
   }
 
   /* ---------- clauses ---------- */
-  const SUB_EN = new Set('although though because since unless while whereas if when whenever where wherever whether once until till'.split(' '));
+  const SUB_EN = new Set('although though because since unless while whereas if when whenever where wherever whether once until till after before'.split(' '));
   const REL_EN = new Set(['who', 'whom', 'whose', 'which']);
   // never prepositions, whatever the tagger says ("When a clause is embedded …")
   const SUB_ONLY = new Set('although though because unless while whereas if when whenever wherever whether'.split(' '));
@@ -515,9 +679,72 @@ LV_FILE('backend/engine.js', function (G) {
   }
   /* "that" is tagged as a determiner far too often. Before a subject or a verb it opens a clause:
      a relative clause after a noun (the model that we propose), a complement clause after a verb or adjective (show that …). */
+  /* word classes the tagger often gets wrong, each settled by its neighbours */
+  const ORD_EN = /^(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(st|nd|rd|th))$/i;
+  const ADV_EN = new Set('aloud abroad ahead apart indoors outdoors overseas upstairs downstairs alike verbatim together afterwards meanwhile'.split(' '));
+  const COMPAR_EN = new Set('better worse faster slower harder longer more less earlier later further sooner'.split(' '));
+  const BE_EN = /^(be|is|am|are|was|were|been|being)$/i;
+  // nouns that take a "that" clause of their own: "evidence that bilingualism delays …" is no relative clause
+  const COMP_N = new Set('evidence fact idea claim finding findings notion belief hypothesis assumption possibility view argument sign indication suggestion concern hope fear conclusion observation proposal premise expectation likelihood chance probability risk news assertion realization recognition principle impression feeling sense knowledge doubt'.split(' '));
+  const TIME_N = new Set('second seconds minute minutes hour hours day days week weeks month months year years decade decades semester semesters term terms night morning evening afternoon weekend summer winter spring fall autumn century'.split(' '));
+  /* nouns that keep a prepositional phrase as their own complement: "the reliance on", "changes in", "access to" */
+  const N_PREP = {
+    on: new Set('effect effects impact impacts influence emphasis focus reliance dependence research study studies data information report reports article paper book books debate comments views perspective perspectives pressure limit limits restriction restrictions ban tax attack attention lecture chapter section survey workshop seminar consensus agreement decision'.split(' ')),
+    in: new Set('increase increases decrease decreases change changes difference differences interest participation role experience improvement improvements decline growth rise variation variations trends trend gap gaps gains gain shift shifts reduction reductions skills success'.split(' ')),
+    for: new Set('need needs support demand reason reasons preference implications evidence strategies strategy tool tools basis framework model method methods criteria guidelines recommendations potential opportunity opportunities motivation responsibility'.split(' ')),
+    with: new Set('problems problem difficulty difficulties experience relationship relationships contact interaction interactions familiarity satisfaction association associations correlation correlations'.split(' ')),
+    to: new Set('access approach approaches response responses contribution contributions attention exposure resistance solution solutions key introduction commitment reference threat barriers barrier adaptation adjustment'.split(' ')),
+    from: new Set('data feedback evidence results findings students participants respondents teachers samples sample'.split(' ')),
+  };
+  const PHR_V = new Set('pick cut give take put set turn carry find point figure look make bring come go get break sum fill write show hand shut wake clean throw work rule call end hold keep let lay pay sort start back sign line build follow'.split(' '));
+  // verbs whose -ing object is a gerund with its own object ("enjoys baking bread"), not an adjective before a noun
+  const GERUND_V = new Set('enjoy enjoys enjoyed avoid avoids avoided finish finished keep keeps kept stop stops stopped start started begin began consider considered suggest suggested recommend recommended mind practice quit risk imagine deny admit continue continued prefer like likes liked love loves hate hates miss involve involves'.split(' '));
+  function normEnglish(words) {
+    const n = words.length;
+    for (let i = 0; i < n; i++) {
+      const w = words[i], l = w.t.toLowerCase(), pv = words[i - 1], nx = words[i + 1], np = nx ? nx.pos : '', nn = words[i + 2];
+      const set = p => { if (w.pos !== p) { w.pos = p; delete w.m; } };
+      if (/^(up|down|out|off|away|back|over)$/.test(l) && pv && pv.pos === 'VERB' && PHR_V.has((pv.lemma || pv.t).toLowerCase().replace(/(s|ed|ing)$/, '')) && (!nx || /^(DET|NOUN|PROPN|PRON|NUM|PUNCT)$/.test(np) || /^(on|with|to|for|of)$/i.test(nx.t))) { set('PART'); continue; }   // "pick up the kids": a phrasal verb's particle
+      if (BE_EN.test(l) && w.pos === 'VERB') set('AUX');                                                 // "can be": a copula is AUX
+      else if (w.pos === 'NUM' && ORD_EN.test(l)) set('ADJ');                                            // "the second experiment"
+      else if (ADV_EN.has(l)) set('ADV');                                                                // "reading aloud"
+      else if (/^(my|our|your|their|his|its)$/.test(l) && /^(NOUN|PROPN|ADJ|NUM|VERB)$/.test(np)) set('DET');   // "our findings"
+      else if (/^(many|most|few|several)$/.test(l) && w.pos === 'ADJ' && /^(NOUN|PROPN|ADJ)$/.test(np)) set('DET');
+      else if (/^(this|these|those)$/.test(l) && w.pos === 'DET' && (!/^(NOUN|PROPN|ADJ|NUM)$/.test(np) || /^(who|whom|which)$/i.test(nx.t))) set('PRON');   // "those of Smith"
+      else if (l === 'there' && nx && (BE_EN.test(nx.t) || /^(seems?|appears?|remains?|exists?)$/i.test(nx.t))) set('ADV');   // existential "there is"
+      else if (l === 'to' && w.pos === 'PART' && (/^(DET|NOUN|PROPN|NUM)$/.test(np) || (np === 'PRON' && /^(me|him|her|us|them|it|this|these|those|each|all|both|my|our|your|their|his|its)$/i.test(nx.t)) || (np === 'ADJ' && nn && /^(NOUN|PROPN)$/.test(nn.pos)))) set('ADP');   // "belongs to my sister"
+      else if (EN.ADP.includes(l) && !/^(ADP|SCONJ|PART)$/.test(w.pos) && /^(DET|NUM)$/.test(np)) set('ADP');     // "over a period"
+      else if (l === 'as' && /^(ADJ|ADV)$/.test(np) && nn && nn.t.toLowerCase() === 'as') set('ADV');           // "as effective as"
+      else if (/^(no|all|both|each|every|some|any|several|few|many|most)$/.test(l) && w.pos !== 'DET' && /^(ADJ|NOUN|PROPN|NUM|DET)$/.test(np) && !(l === 'most' && np === 'ADJ')) set('DET');   // "no significant difference", "All interviews"
+      else if (/^(who|whom|which|what)$/.test(l) && /^(NOUN|PROPN|ADP|ADJ)$/.test(w.pos)) set('PRON');                    // "those who", "what they should bring"
+      else if (w.pos === 'VERB' && (!/(ing|ed|en)$/i.test(l) || glossOf(w.t).some(e => e.pos === '명사')) && pv && (/^(a|an|the|my|our|your|their|his|its)$/i.test(pv.t) || /^(next|last|this|every|each|early|late|following|previous)$/i.test(pv.t))) set('NOUN');   // "next spring", "the run"
+      else if (w.pos === 'ADJ' && pv && pv.pos === 'ADP' && (!nx || np === 'PUNCT')) set('NOUN');                // "on average,"
+      else if (/^(later|earlier)$/.test(l) && w.pos === 'ADJ' && !/^(NOUN|PROPN|ADJ)$/.test(np) && !(pv && /^(DET|AUX)$/.test(pv.pos))) set('ADV');   // "and later coded"
+      else if (/^(less|more|most|least)$/.test(l) && w.pos !== 'ADV' && nx && (np === 'ADJ' || (np === 'VERB' && /ed$/i.test(nx.t) && nn && /^(NOUN|PROPN)$/.test(nn.pos)))) set('ADV');   // "less experienced teachers"
+      else if (l === 'yet' && (!nx || np === 'PUNCT')) set('ADV');
+      else if (l === 'home' && pv && pv.pos === 'VERB' && /^(go|goes|went|gone|going|get|gets|got|getting|come|comes|came|coming|return|returns|returned|head|headed|drive|drove|walk|walked|arrive|arrived|stay|stayed|run|ran|hurry|hurried)$/i.test(pv.t)) set('ADV');   // "get home"
+      // "pick up the kids", "cut down on sugar": the particle of a phrasal verb belongs to the verb
+      else if (/^(up|down|out|off|away|back|over)$/.test(l) && pv && pv.pos === 'VERB' && PHR_V.has((pv.lemma || pv.t).toLowerCase().replace(/(s|ed|ing)$/, '')) && (!nx || /^(DET|NOUN|PROPN|PRON|NUM|PUNCT)$/.test(np) || /^(on|with|to|for|of)$/i.test(nx.t))) set('PART');
+      // "When did the museum decide …", "They did not go": do as an auxiliary before its main verb
+      else if (/^(do|does|did)$/.test(l) && w.pos === 'VERB') { let k = i + 1; while (k < n && /^(DET|ADJ|NOUN|PROPN|PRON|NUM|ADV|PART)$/.test(words[k].pos)) k++; if (k < n && k < i + 6 && words[k].pos === 'VERB') set('AUX'); }
+      // "after local families signed a petition": before a subject and its verb these open a clause (once the sentence has its own verb)
+      else if (/^(after|before|since|until|till|once)$/.test(l)) {
+        let k = i + 1; while (k < n && /^(DET|ADJ|NOUN|PROPN|PRON|NUM)$/.test(words[k].pos)) k++;
+        const opens = k > i + 1 && k < n && isVerbEn(words[k]) && !/ing$/i.test(words[k].t) && (i === 0 || words.slice(0, i).some((x, q) => finiteEn(words, q) && !/ing$/i.test(x.t)));
+        if (opens && w.pos !== 'SCONJ') set('SCONJ'); else if (!opens && w.pos === 'SCONJ' && (!nx || np !== 'PRON')) set('ADP');
+      }
+      else if (/^(about|around|approximately|roughly|nearly|almost)$/.test(l) && (np === 'NUM' || (/^(a|an)$/i.test(nx ? nx.t : '') && nn && TIME_N.has(nn.t.toLowerCase())))) set('ADV');   // "about an hour", "around 30"
+      else if (w.pos === 'ADJ' && /ed$/i.test(l) && pv && pv.pos === 'CCONJ' && words[i - 2] && words[i - 2].pos === 'VERB' && /ed$/i.test(words[i - 2].t) && !/^(NOUN|PROPN)$/.test(np)) set('VERB');   // "recorded and transcribed"
+      else if (w.pos === 'VERB' && /(ed|en)$/i.test(l) && pv && (/^(DET|ADJ)$/.test(pv.pos) || (pv.pos === 'ADV' && /^(less|more|most|least|highly|well|very|poorly|newly|recently|fully|partly|widely|commonly|frequently|previously|carefully|clearly|rarely)$/i.test(pv.t))) && /^(NOUN|PROPN)$/.test(np)) set('ADJ');   // "a grounded theory"
+      else if (w.pos === 'VERB' && /ing$/i.test(l) && np === 'NOUN' && (!pv || /^(DET|ADJ|ADV|SCONJ|CCONJ|VERB|PUNCT)$/.test(pv.pos)) && !(pv && pv.pos === 'VERB' && GERUND_V.has(pv.t.toLowerCase())) && !(pv && pv.pos === 'VERB' && COPULA.has((pv.lemma || pv.t).toLowerCase()))) {
+        set(glossOf(w.t).some(e => e.pos === '명사') ? 'NOUN' : 'ADJ'); w.lemma = l;                       // "reading comprehension", "working memory"
+      } else if (COMPAR_EN.has(l) && w.pos === 'ADJ' && !/^(NOUN|PROPN|ADJ)$/.test(np) && pv && (pv.pos === 'NOUN' || pv.pos === 'PRON' || (pv.pos === 'VERB' && !COPULA.has((pv.lemma || pv.t).toLowerCase())))) set('ADV');   // "performed better", "learn words faster"
+    }
+  }
   function fixEnglish(words) {
     const n = words.length;
     if (n > 2 && words[0].pos === 'VERB' && words[1].t === ',') { words[0].pos = 'NOUN'; delete words[0].m; }   // "Trust, intimacy, and commitment are …": a list, not a command
+    normEnglish(words);
     for (let i = 1; i < n - 1; i++) {
       const w = words[i];
       if (w.t.toLowerCase() !== 'that') continue;
@@ -528,9 +755,10 @@ LV_FILE('backend/engine.js', function (G) {
       let head = nx; for (let k = i + 1; k < n && /^(DET|ADJ|NUM|NOUN|PROPN)$/.test(words[k].pos); k++) head = words[k];
       const plural = head.pos === 'NOUN' && (head.tags || []).includes('Plural');
       const opens = SUBJ_PRON.test(nx.t) || np === 'DET' || np === 'PROPN' || isVerbEn(nx) || (np === 'ADV' && isVerbEn(words[i + 2])) ||
-        (afterV && (verbAfter || COMP_V.has((pv.lemma || pv.t).toLowerCase()))) || (plural && verbAfter);
+        (afterV && (verbAfter || COMP_V.has((pv.lemma || pv.t).toLowerCase()))) || (plural && verbAfter) || (np === 'NOUN' && isVerbEn(words[i + 2]));
       if (!opens) continue;
-      if (pv.pos === 'NOUN' || pv.pos === 'PROPN' || (pv.pos === 'PRON' && !SUBJ_PRON.test(pv.t))) { w.pos = 'PRON'; w.that = 'rel'; }
+      if (pv.pos === 'NOUN' && COMP_N.has(pv.t.toLowerCase()) && verbAfter) { w.pos = 'SCONJ'; w.that = 'comp'; }   // "evidence that …"
+      else if (pv.pos === 'NOUN' || pv.pos === 'PROPN' || (pv.pos === 'PRON' && !SUBJ_PRON.test(pv.t))) { w.pos = 'PRON'; w.that = 'rel'; }
       else { w.pos = 'SCONJ'; w.that = 'comp'; }
     }
     coordEnglish(words);
@@ -580,6 +808,16 @@ LV_FILE('backend/engine.js', function (G) {
       const w = words[i], p = words[i - 1];
       if (plS(w) && finiteEn(words, i + 1) && (i === 0 || /^(DET|ADJ|NUM)$/.test(p.pos) || /^such$/i.test(p.t))) toNoun(w);
     }
+    // "rely on test scores when …", "compared reaction times": an -s word after a noun, once its clause has a verb, is a plural noun
+    for (let i = 1; i < n; i++) {
+      if (!plS(words[i]) || !/^(NOUN|PROPN)$/.test(words[i - 1].pos)) continue;
+      let k = i - 2; while (k >= 0 && !isVerbEn(words[k]) && !/^[,;:]$/.test(words[k].t) && !/^(that|which|who|when|if|because|although|while)$/i.test(words[k].t)) k--;
+      if (k >= 0 && isVerbEn(words[k])) toNoun(words[i]);
+    }
+    // "a linear regression model": a word the dictionary has only as an adjective, before a noun
+    for (let i = 0; i < n - 1; i++) if (words[i].pos === 'NOUN' && /^(NOUN|PROPN)$/.test(words[i + 1].pos)) { const g = glossOf(words[i].t); if (g.length && g.every(e => e.pos === '형용사')) { words[i].pos = 'ADJ'; delete words[i].m; } }
+    // "raise important questions": an -s word straight after an adjective is a plural noun
+    for (let i = 1; i < n; i++) if (((plS(words[i]) && words[i - 1].pos === 'ADJ') || (words[i].pos === 'VERB' && /[^s']s$/i.test(words[i].t) && words[i - 1].pos === 'NUM')) && !(words[i - 2] && COPULA.has(words[i - 2].t.toLowerCase()))) toNoun(words[i]);
     for (let i = 1; i < n; i++) {
       const w = words[i], p = words[i - 1], nx = words[i + 1];
       if (w.pos === 'VERB' && /ing$/i.test(w.t) && p.pos === 'VERB' && !/ing$/i.test(p.t) && !COPULA.has((p.lemma || p.t).toLowerCase()) &&
@@ -615,7 +853,7 @@ LV_FILE('backend/engine.js', function (G) {
     const cleanVerbAfter = i => { for (let k = i + 1; k < n; k++) { if (words[k].t === ',' || opener(k)) return false; if (finiteEn(words, k)) return true; } return false; };
     // after "and": its verb comes before the next comma ("A, B, and C, …" is a list), unless an opening phrase stands between ("and in this case, …")
     const coordOk = i => { if (cleanVerbAfter(i)) return true; const x = words[i + 1]; return !!x && (x.pos === 'ADP' || x.pos === 'ADV' || x.t === ',') && verbToOpener(i + 1); };
-    let cur = { type: 'main', from: 0 }, outer = null, g = 0, mainV = false, lead = false;
+    let cur = { type: 'main', from: 0 }, outer = null, g = 0, mainV = false, lead = false, leadP = false;
     const start = (type, i) => {
       if (i > cur.from) { cur.to = i; cl.push(cur); cur = { type, from: i }; } else cur.type = type;
       g = 0;
@@ -627,6 +865,16 @@ LV_FILE('backend/engine.js', function (G) {
       else if (w.that === 'comp') st = 'subordinate';
       else if (SUB_EN.has(l) && (w.pos !== 'ADP' || SUB_ONLY.has(l)) && verbIn(i + 1, n) && (i === 0 || pv.pos === 'PUNCT' || cl.length || i > 2)) st = 'subordinate';
       else if (REL_EN.has(l) && pv && (pv.pos === 'NOUN' || pv.pos === 'PROPN' || pv.pos === 'PRON' || pv.t === ',') && w.pos !== 'DET') st = 'relative';
+      // "examines how working memory affects …": a wh-clause as the object of a verb or a preposition
+      else if (/^(how|why|what|whether)$/.test(l) && pv && /^(VERB|ADP)$/.test(pv.pos) && verbIn(i + 1, n)) st = 'subordinate';
+      // "As shown in Table 2, …": a reduced clause up to the comma
+      else if (i === 0 && l === 'as' && words[1] && words[1].pos === 'VERB' && /(ed|en|wn)$/i.test(words[1].t)) { st = 'subordinate'; w.pos = 'SCONJ'; }
+      // "Using a regression model, …", "Compared with the control group, …", "Taken together, …": a participle phrase up to the comma
+      else if (i === 0 && /^(VERB|ADJ)$/.test(w.pos) && words[1] && (/ing$/i.test(l) ? w.pos === 'VERB' : /(ed|en|wn)$/i.test(l) && /^(ADP|ADV|DET)$/.test(words[1].pos)) && words.some((x, k) => k > 1 && x.t === ',' && cleanVerbAfter(k))) { st = 'subordinate'; leadP = true; }
+      // "Officials said the new bridge will not open": a clause with its "that" left out, after a verb of saying or thinking
+      else if (pv && pv.pos === 'VERB' && COMP_V.has((pv.lemma || pv.t).toLowerCase()) && /^(DET|PROPN|NOUN|PRON|ADJ|NUM)$/.test(w.pos) && !/^(me|him|her|us|them|it)$/i.test(l) && (() => { let k = i; while (k < n && /^(DET|ADJ|NOUN|PROPN|PRON|NUM)$/.test(words[k].pos)) k++; return k > i && k < n && finiteEn(words, k) && !/ing$/i.test(words[k].t); })()) st = 'subordinate';
+      // "explains how visitors can get there and what they should bring": a second wh-clause after "and"
+      else if (/^(how|why|what|whether)$/.test(l) && pv && pv.pos === 'CCONJ' && words.slice(0, i).some(x => /^(how|why|what|whether)$/i.test(x.t)) && verbIn(i + 1, n)) st = 'subordinate';
       // "read, annotate, and summarize articles": a verb straight after "and" shares the subject, one clause with 병렬 서술어
       else if (w.pos === 'CCONJ' && pv && (pv.t === ',' || (words[i + 1] && SUBJ_PRON.test(words[i + 1].t))) && verbIn(cur.from, i) && coordOk(i) &&
         !(isVerbEn(words[i + 1]) || (words[i + 1] && words[i + 1].pos === 'ADV' && isVerbEn(words[i + 2])))) st = 'coordinate';
@@ -642,7 +890,7 @@ LV_FILE('backend/engine.js', function (G) {
         continue;
       }
       // "Although …, the model works": the opening clause ends at the comma that the main clause follows
-      if (lead && !mainV && w.t === ',' && i > 2 && verbIn(0, i) && cleanVerbAfter(i)) { cur.to = i + 1; cl.push(cur); cur = { type: 'main', from: i + 1 }; g = 0; lead = false; outer = null; continue; }
+      if (lead && !mainV && w.t === "," && (leadP ? i > 1 : i > 2 && verbIn(0, i)) && cleanVerbAfter(i)) { cur.to = i + 1; cl.push(cur); cur = { type: "main", from: i + 1 }; g = 0; lead = leadP = false; outer = null; continue; }
       if (cur.type === 'relative' && outer) {
         // the relative clause is over when the clause around it gets its verb: "the model that we propose | works well"
         if (g === 2 && finiteEn(words, i) && pv && !/^(CCONJ|SCONJ|DET)$/.test(pv.pos) && !SUBJ_PRON.test(pv.t) && !REL_EN.has(pv.t.toLowerCase()) && !pv.that) {
@@ -723,6 +971,7 @@ LV_FILE('backend/engine.js', function (G) {
       } else if (w.pos === '관형형' && !w.vp && !w.aux && i < n - 1) {
         let a = i, mod = false, hasJ = false;
         while (a - 1 >= from) {
+          if (a < i && words[a].jtok) { a--; continue; }                     // AI 에 맡긴: the word a 조사 was set apart from
           const q = words[a - 1];
           if (q.vp) { a--; continue; }
           // an adjective takes few arguments (가치가 높은, A와 유사한); a verb takes whatever is marked before it
@@ -762,16 +1011,18 @@ LV_FILE('backend/engine.js', function (G) {
     const op = words[i];                                    // "that" opening the clause is no part of a phrase, unless it is the subject
     if (op && (op.that === 'comp' || (op.that === 'rel' && words[i + 1] && !isVerbEn(words[i + 1]) && words[i + 1].pos !== 'ADV'))) i++;
     const isN = p => p === 'NOUN' || p === 'PROPN' || p === 'PRON' || p === 'NUM';
+    // "almost as effective", "about 40% of the steel": adverbs that go with the adjective or number after them
+    const advTo = i => { let q = i; while (q < clause.to && words[q].pos === 'ADV') q++; return q < clause.to && (words[q].pos === 'ADJ' || (words[q].pos === 'NUM' && /^(about|around|approximately|nearly|almost|over|under|roughly|only|just|some)$/i.test(words[q - 1].t))) && !/^(how|why|when|where)$/i.test(words[i].t); };
     while (i < clause.to) {
       const p = words[i].pos; let j = i, type = null;
       if (p === 'ADP') {
         j++; while (j < clause.to && ['DET', 'ADJ', 'NUM', 'ADV'].includes(words[j].pos)) j++;
         while (j < clause.to && isN(words[j].pos)) j++;
         type = 'PP';
-      } else if (['DET', 'ADJ'].includes(p) || isN(p)) {
-        while (j < clause.to && ['DET', 'ADJ', 'NUM', 'ADV'].includes(words[j].pos) && !(words[j].pos === 'ADV' && !words[j + 1])) j++;
+      } else if (['DET', 'ADJ'].includes(p) || isN(p) || (p === 'ADV' && advTo(i))) {   // "statistically significant": the adverb goes with its adjective
+        while (j < clause.to && (['DET', 'ADJ', 'NUM', 'ADV'].includes(words[j].pos) || ((words[j].pos === 'CCONJ' || words[j].t === ',') && j > i && words[j - 1].pos === 'ADJ' && words[j + 1] && words[j + 1].pos === 'ADJ')) && !(words[j].pos === 'ADV' && !words[j + 1])) j++;   // "cognitive and social factors"
         const k = j; while (j < clause.to && isN(words[j].pos)) j++;
-        if (j === k) { j = Math.max(j, i + 1); type = p === 'ADJ' ? 'ADJP' : 'NP'; } else type = 'NP';
+        if (j === k) { j = Math.max(j, i + 1); type = (p === 'ADJ' || p === 'ADV') && !words.slice(i, j).some(x => x.pos === 'NUM') ? 'ADJP' : 'NP'; } else type = 'NP';
       } else if (p === 'AUX' || p === 'VERB' || p === 'PART' && words[i + 1] && words[i + 1].pos === 'VERB') {
         while (j < clause.to && ['AUX', 'VERB', 'PART', 'ADV'].includes(words[j].pos) && !(words[j].pos === 'ADV' && words[j + 1] && !['VERB', 'AUX'].includes(words[j + 1].pos) && j > i)) j++;
         type = 'VP';
@@ -810,28 +1061,71 @@ LV_FILE('backend/engine.js', function (G) {
         const end = x + 1 < vps.length ? vps[x + 1].from : clause.to;
         const vw = words.slice(v.from, v.to), vlem = vw.map(w => (w.lemma || w.t).toLowerCase());
         const copular = vlem.some(l => COPULA.has(l)) && !vw.some(w => w.pos === 'VERB' && !COPULA.has((w.lemma || '').toLowerCase()));
-        const passive = vlem.some(l => COPULA.has(l)) && vw.some(w => /ed$|en$/.test(w.t) && w.pos === 'VERB');
+        const passive = vlem.some(l => COPULA.has(l)) && vw.some(w => /ed$|en$/.test(w.t) && w.pos === 'VERB' && !COPULA.has((w.lemma || w.t).toLowerCase()) && !COPULA.has(w.t.toLowerCase()));   // "seemed tired" is no passive
         let objs = 0, prev = null;
         inClause.filter(p => p.from >= v.to && p.to <= end).forEach(p => {
           if (p.role) { prev = p; return; }
           if (p.type === 'NP' || p.type === 'ADJP') {
             if (prev && prev.role && listed(prev.to, p.from)) assign(p, prev.role);
-            else if (copular && !passive) assign(p, 'complement'); else if (objs++ < 2) assign(p, 'object'); else assign(p, 'adverbial');
+            else if (copular && !passive) assign(p, 'complement'); else if (p.type === 'ADJP') assign(p, 'adverbial'); else if (objs++ < 2) assign(p, 'object'); else assign(p, 'adverbial');   // "performed better", "makes our lives easier"
           } else if (p.type === 'PP' || p.type === 'ADVP') assign(p, 'adverbial');
           prev = p;
         });
       });
     }
     inClause.forEach(p => { if (!p.role) { if (p.type === 'PP' || p.type === 'ADVP') assign(p, 'adverbial'); else if (p.type === 'NP' && !vp) assign(p, 'subject'); } });
+    /* a prepositional phrase that belongs to the noun before it is part of that noun phrase, not an adverbial:
+       "the effect of the intervention", "questions about the role", "the book on the table" (inside the subject,
+       before its verb). After an adjective complement it completes the adjective: "consistent with those", "as effective as …".
+       Such a phrase takes the role of the phrase it belongs to; the words of a noun's phrase are its 관형어 under 한국어 기준 (mod). */
+    const vpFrom = vp ? vp.from : clause.to;
+    let last = null;
+    inClause.forEach(p => {
+      const prep = p.type === 'PP' ? words[p.from].t.toLowerCase() : '';
+      if (p.to - p.from === 1 && words[p.from].pos === 'CCONJ') return;
+      // "between motivation and academic achievement": a noun joined by "and" inside the phrase shares its role
+      if (p.type === 'NP' && last && last.att === 'n' && p.from === last.to + 1 && words[last.to].pos === 'CCONJ' && p.role !== last.role) {
+        p.role = last.role; p.att = 'n';
+        for (let k = last.to; k < p.to; k++) { words[k].role = last.role; words[k].mod = true; }
+        last = p; return;
+      }
+      if (p.type === 'PP' && last && last.to === p.from && last.role && last.role !== 'adverbial') {
+        const noun = last.type === 'NP' || last.att === 'n', hn = words[last.to - 1].t.toLowerCase();
+        const toNoun = noun && (NOUN_PREP.has(prep) || (N_PREP[prep] && N_PREP[prep].has(hn)) || (last.role === 'subject' && p.to <= vpFrom));
+        const toAdj = last.role === 'complement' && (last.type === 'ADJP' || last.att) && ADJ_PREP.has(prep);
+        if (toNoun || toAdj) {
+          p.role = last.role; p.att = 'n';                                          // what follows may belong to this phrase's noun
+          for (let k = p.from; k < p.to; k++) { words[k].role = last.role; if (toNoun) words[k].mod = true; }
+          last = p; return;
+        }
+      }
+      last = /^(NP|ADJP|PP)$/.test(p.type) ? p : null;
+    });
+    // "Why did the museum decide …?", "Can you …": an auxiliary alone, then the subject, then the main verb
+    for (let q = 0; q + 2 < inClause.length; q++) {
+      const a = inClause[q], s = inClause[q + 1], v = inClause[q + 2];
+      if (a.type === 'VP' && words.slice(a.from, a.to).every(x => x.pos === 'AUX' || x.pos === 'PART') && s.type === 'NP' && s.from === a.to && v.type === 'VP' && v.from === s.to) {
+        [a, v].forEach(x => { x.role = 'predicate'; for (let k = x.from; k < x.to; k++) words[k].role = 'predicate'; });
+        s.role = 'subject'; for (let k = s.from; k < s.to; k++) words[k].role = 'subject';
+      }
+    }
+    // "last week", "every morning", "this semester": a time noun phrase after the verb says when (or before it, set off by a comma)
+    inClause.forEach(p => {
+      if (p.type !== 'NP' || (p.from < vpFrom && !(words[p.to] && words[p.to].t === ',')) || p.att) return;
+      const f = words[p.from].t.toLowerCase(), hn = words[p.to - 1].t.toLowerCase();
+      if (p.to - p.from <= 3 && TIME_N.has(hn) && (/^(last|next|this|every|each|one|that|the following|previous)$/.test(f) || (/^(a|an)$/.test(f) && words[p.from - 1] && words[p.from - 1].pos === 'ADV'))) { p.role = 'adverbial'; for (let k = p.from; k < p.to; k++) words[k].role = 'adverbial'; }
+    });
     for (let k = clause.from; k < clause.to; k++) {
       const w = words[k];
       if (w.pos === 'ADJ' && words[k + 1] && ['NOUN', 'PROPN'].includes(words[k + 1].pos)) w.mod = true;
       if (w.pos === 'DET') w.mod = true;
     }
   }
-  const TIME_KO = set('처음 이후 이전 현재 최근 당시 오늘날 지금 향후 당초 애초 평소 요즘 매년 매번 한때 그간 종전 오늘 어제 내일 올해 지난해 작년 내년 그때 이때 나중 예전');
+  const TIME_KO = set('처음 새벽 아침 저녁 오전 오후 이후 이전 현재 최근 당시 오늘날 지금 향후 당초 애초 평소 요즘 매년 매번 매일 매주 매달 한때 그간 종전 오늘 어제 내일 올해 지난해 작년 내년 그때 이때 나중 예전');
   const LIST_KO = set('및 또는 혹은 그리고 내지 또 이나 겸');
   const QUANT_KO = set('모두 다 전부 각각 둘다 모두들 각자');
+  // a bare word that never runs on into the noun after it: 내일 비가 (내일 is when), 모색하는 데 (데 is where)
+  const STOP_RUN = set('데 어제 오늘 내일 매일 매년 지금 요즘 이제');
   function rolesKorean(words, clause) {
     const phrases = [], pend = [];
     let subj = false, obj = false;
@@ -854,7 +1148,8 @@ LV_FILE('backend/engine.js', function (G) {
         if (h > k) { add('VP', k, h + 1, 'predicate'); k = h + 1; continue; }
       }
       // 사회 연결망 이론은: bare nouns run on to the head that carries the particle
-      while (h + 1 < clause.to && isBare(words[h]) && !TEMP_KO.has(words[h].t) && nounish(words[h + 1])) h++;
+      while (h + 1 < clause.to && isBare(words[h]) && !TEMP_KO.has(words[h].t) && !STOP_RUN.has(words[h].t) && nounish(words[h + 1])) h++;
+      if (h + 1 < clause.to && words[h + 1].jtok) h++;                                            // AI 에: the 조사 set apart gives the role
       const head = words[h];
       let r = null, type = 'NP';
       if (head.josa) {
@@ -869,13 +1164,16 @@ LV_FILE('backend/engine.js', function (G) {
         if (r === 'subject') subj = true; else if (r === 'object') obj = true;
       } else if (head.final || head.pos === '서술격' || head.conn || head.pos === '동사' || head.pos === '형용사') {
         r = head.conn && head.aux ? 'adverbial' : 'predicate'; type = r === 'predicate' ? 'VP' : 'PP';
-      } else if (head.pos === '부사' || (isBare(head) && (TEMP_KO.has(head.t) || (h === k && TIME_KO.has(head.t))))) { r = 'adverbial'; type = 'ADVP'; }   // 매우 · 처음 · 최근
+      } else if (head.pos === '부사' || (isBare(head) && (TEMP_KO.has(head.t) || head.t === '데' || (h === k && TIME_KO.has(head.t))))) { r = 'adverbial'; type = 'ADVP'; }   // 매우 · 처음 · 최근
       else if (head.pos === '관형사' || head.pos === '관형형') { r = 'modifier'; type = 'ADJP'; }
       else if (isBare(head)) {
         // 설문, 면담, 일지를 · 어휘, 문법 및 담화를: a listed noun takes the role of the noun that closes the list
-        const nx = words[h + 1];
-        if (nx && (nx.t === ',' || nx.t === '·' || (nx.pos === '접속사' && LIST_KO.has(nx.t)))) r = 'pend';
+        const nx = words[h + 1], pq = words[k - 1];
+        // 새벽 네 시, …: a time told with a number, set off by a comma, says when
+        if (nx && nx.t === ',' && /^(시|분|초|년|월|일|주|해|무렵|즈음|쯤)$/.test(head.t) && pq && /^(관형사|수사)$/.test(pq.pos)) { r = 'adverbial'; type = 'ADVP'; }
+        else if (nx && (nx.t === ',' || nx.t === '·' || (nx.pos === '접속사' && LIST_KO.has(nx.t)))) r = 'pend';
         else if (nx && QUANT_KO.has(nx.t) && !subj) { r = 'subject'; subj = true; }      // 교사와 학생 모두: the subject without its particle
+        else if (nx && (nx.t === '없이' || (nx.pos === '관형형' && nx.aj && !nx.aux))) r = 'subject';                  // 예고 없이, 주의 깊은 관여: 이/가 left out
         else if (pend.length) r = 'pend';                                                  // 형태론과 통사론 그리고 …
       }
       const p = add(type, k, h + 1, r === 'pend' ? null : r);
