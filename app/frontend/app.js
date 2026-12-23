@@ -153,7 +153,7 @@ LV_FILE('frontend/app.js', function () {
   const S = {
     proj: null, doc: null, status: {},
     unit: 'para', color: 'none', std: null, lastSc: 'role', sim: false, fs: store.get('fs', 19), target: store.get('target', 'ko'),
-    focus: false, full: false, paged: store.get('paged', false), showTr: false, showFig: store.get('showFig', true), tab: 'analysis', cur: { sid: null, wi: null, pid: null }, kw: null, busy: {},
+    focus: false, full: false, fit: store.get('fit', 'tall') === 'wide' ? 'wide' : 'tall', paged: store.get('paged', false), showTr: false, showFig: store.get('showFig', true), tab: 'analysis', cur: { sid: null, wi: null, pid: null }, kw: null, busy: {},
     ui: { lib: false, tools: true, insp: false, side: true },   // side: the 분석 · 보기 · 표시 panel on the left (wide screens)
     mode: store.get('mode', 'white'), cats: store.get('cats', {}),
     fx: Object.assign({ hl: true, fg: false, size: false, font: false, em: false }, store.get('fx', {})), tune: store.get('tune', false),   // 세부 조정 starts folded: one tap shows the colour, size and type tools
@@ -653,6 +653,8 @@ LV_FILE('frontend/app.js', function () {
   const UNIT_INFO = { doc: '문단끼리의 흐름', para: '문장끼리의 연결', sent: '절과 구로 짠 짜임', clause: '절 안의 구', phrase: '구 안의 단어', word: '형태소 · 기본형 · 뜻', morph: '형태소마다 하는 일' };
   const CORE = ['noun', 'verb', 'subject', 'predicate', 'NP', 'VP', 'main'], CORE_KO = { pos: '명사·동사만', role: '주어·서술어만', phrase: '명사구·동사구만', clause: '주절만' };
   const SEG_TIP = { role: '주어·서술어처럼 문장에서 맡은 일로 나눕니다', phrase: '두 단어 이상이 모여 한 품사처럼 쓰이는 덩어리로 나눕니다', clause: '주어와 서술어를 갖춘 덩어리로 나눕니다', ko: '학교 문법: 9품사 · 7문장성분', en: '영문법: 8품사 · 문장의 5요소(S·V·O·C·M)' };
+  Object.assign(SEG_TIP, { tall: '한 쪽씩 — 세로로 긴 화면(세워 든 휴대폰 · 태블릿)에 맞춥니다', wide: '두 쪽을 나란히 펼쳐 옆으로 넘깁니다 — 가로로 긴 화면(모니터 · 눕힌 태블릿)에 맞춥니다' });
+  const FIT_INFO = { tall: '세로 화면: 한 쪽씩, 화면 높이를 다 써서 보여 줍니다.', wide: '가로 화면: 두 쪽을 책처럼 나란히 펼쳐 옆으로 넘깁니다. 두 쪽이 들어가지 않는 좁은 화면에서는 한 쪽씩 보여 줍니다.' };
   const seg = (attr, opts, cur, label, note) => `<div class="pseg" role="radiogroup" aria-label="${label}"><span class="pseg-l">${label}${note ? `<small>${note}</small>` : ''}</span><span class="pseg-b">${opts.map(([v, n]) => `<button role="radio" ${attr}="${v}" aria-checked="${v === cur}" data-tip="${SEG_TIP[v]}">${n}</button>`).join('')}</span></div>`;
   // 의미 유사도 follows the unit: 글 · 문단 compare paragraphs, every smaller unit compares sentences
   const simUnit = () => S.unit === 'doc' || S.unit === 'para' ? '문단' : '문장';
@@ -716,6 +718,7 @@ LV_FILE('frontend/app.js', function () {
       const figs = S.proj && S.proj.figs && Object.keys(S.proj.figs).length;
       return `<h4 id="popTitle">읽기 도움</h4><div class="pl" role="menu">
         ${toggle('data-pa="full"', S.full, '전체화면', '본문과 필기 도구만 — 도구 막대 · 메뉴 · 패널은 숨기기', 'Z')}
+        <div class="psub" role="group" aria-label="전체화면 화면 맞춤">${seg('data-fit', [['tall', '세로 화면'], ['wide', '가로 화면']], S.fit, '화면 맞춤', '전체화면에서 · O')}<p class="pop-n">${FIT_INFO[S.fit]}</p></div>
         ${toggle('data-pa="paged"', S.paged, '페이지 넘김', '한 쪽씩 나누어 옆으로 쓸어 넘기기 · 끄면 위아래 스크롤', 'B')}
         ${toggle('data-pa="focus"', S.focus, '집중', '고른 문장만 또렷하게, 나머지는 흐리게', 'F')}
         ${toggle('data-pa="tr"', S.showTr, '번역 병기', '문장마다 아래에 번역을 함께 놓기', 'T')}
@@ -832,6 +835,7 @@ LV_FILE('frontend/app.js', function () {
     if (b.dataset.std) return setStd(b.dataset.std);
     if (b.dataset.syn) return setSyn(b.dataset.syn);
     if (b.dataset.fx) return setFx(b.dataset.fx, !S.fx[b.dataset.fx]);
+    if (b.dataset.fit) return setFit(b.dataset.fit);
     switch (b.dataset.pa) {
       case 'precise': return pxToggle();
       case 'sim': return toggleSim();
@@ -880,44 +884,81 @@ LV_FILE('frontend/app.js', function () {
   }
   function toggleFull(on) {
     on = on === undefined ? !S.full : !!on; if (on === !!S.full) return;
-    const a = readAnchor();
+    const a = readAnchor(), wasPg = !!(window.LVPager && LVPager.on());
     closePop(); $('#viewMenu').hidden = true; $('#moreMenu').hidden = true;
-    S.full = on; document.body.classList.toggle('full', on);
-    const de = document.documentElement;
+    S.full = on;
+    const flip = () => document.body.classList.toggle('full', on), de = document.documentElement;
     if (on) {
       const req = de.requestFullscreen || de.webkitRequestFullscreen;
       if (req && !fsEl()) try { const p = req.call(de, { navigationUI: 'hide' }); if (p && p.then) p.then(() => { FULL.br = true; }, () => { FULL.br = false; }); else FULL.br = true; } catch (_) { FULL.br = false; }
-      fullHint(3200); toast('전체화면 — 화면을 누르면 끝내기 단추가 나옵니다 (Esc · Z)', 3000);
+      renderFullBar(); fullHint(3200); toast('전체화면 — 화면을 누르면 위에 세로 · 가로 화면 맞춤과 끝내기 단추가 나옵니다 (O · Esc)', 3200);
     } else {
-      FULL.br = false; $('#fullX').classList.remove('on');
+      FULL.br = false; $('#fullBar').classList.remove('on');
       const ex = document.exitFullscreen || document.webkitExitFullscreen;
       if (fsEl() && ex) try { const p = ex.call(document); if (p && p.catch) p.catch(() => {}); } catch (_) { }
     }
-    keepAnchor(a); renderLegend(); if (window.LVPager) LVPager.refresh();
-    requestAnimationFrame(() => keepAnchor(a));   // once the browser's own bars have gone or come back
+    // Pages on screen: the pager notes the place in the text before the bars go or come. The scroll view: it keeps its
+    // place under the new bars, and 가로 화면 맞춤 starts its pages from there. Leaving, the reader's own pages or scroll
+    // come back.
+    if (wasPg) syncPaged(flip);
+    else { flip(); keepAnchor(a); syncPaged(); requestAnimationFrame(() => keepAnchor(a)); }   // (again once the browser's own bars have gone or come back)
+    renderLegend(); if (window.LVPager) LVPager.refresh();
   }
-  function fullHint(ms) { const x = $('#fullX'); if (!S.full || !x) return; x.classList.add('on'); clearTimeout(FULL.t); FULL.t = setTimeout(() => x.classList.remove('on'), ms || 2600); }
+  function fullHint(ms) { const x = $('#fullBar'); if (!S.full || !x) return; x.classList.add('on'); clearTimeout(FULL.t); FULL.t = setTimeout(() => x.classList.remove('on'), ms || 2600); }
+  // 화면 맞춤 in 전체화면: a page standing upright, or a book lying open
+  const FIT_ICON = {
+    tall: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.25" y="1.75" width="7.5" height="12.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+    wide: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 4.2C6.5 3.1 4.3 2.8 1.6 3.2v9.4c2.7-.4 4.9-.1 6.4 1 1.5-1.1 3.7-1.4 6.4-1V3.2C11.7 2.8 9.5 3.1 8 4.2zm0 0v9.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+  };
+  function renderFullBar() { $$('#fullBar [data-fit]').forEach(b => b.setAttribute('aria-checked', b.dataset.fit === S.fit)); }
   function initFull() {
-    const x = document.createElement('button'); x.id = 'fullX'; x.className = 'full-x'; x.type = 'button';
-    x.title = '전체화면 끝내기 (Esc · Z)'; x.setAttribute('aria-label', '전체화면 끝내기');
-    x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5V6H1.5M10 1.5V6h4.5M6 14.5V10H1.5M10 14.5V10h4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>끝내기</span>';
-    x.addEventListener('click', () => toggleFull(false)); document.body.appendChild(x);
-    // a pen stroke on the text is writing, not a call for the button (a tap on the pen bar or beside the text still shows it)
-    document.addEventListener('pointerdown', e => { if (!S.full || e.target.closest('#fullX')) return; if ((document.body.dataset.inktool || 'select') !== 'select' && e.target.closest('#reader')) return; fullHint(); }, { passive: true });
+    const bar = document.createElement('div'); bar.id = 'fullBar'; bar.className = 'full-bar';
+    bar.innerHTML = `<span class="full-fit" role="radiogroup" aria-label="화면 맞춤 (O)">${['tall', 'wide'].map(v => `<button type="button" role="radio" data-fit="${v}" aria-checked="${S.fit === v}" title="${SEG_TIP[v]} (O)">${FIT_ICON[v]}<span>${v === 'tall' ? '세로' : '가로'}</span></button>`).join('')}</span>`
+      + '<button type="button" id="fullX" class="full-x" title="전체화면 끝내기 (Esc · Z)" aria-label="전체화면 끝내기"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5V6H1.5M10 1.5V6h4.5M6 14.5V10H1.5M10 14.5V10h4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>끝내기</span></button>';
+    document.body.appendChild(bar);
+    $('#fullX').addEventListener('click', () => toggleFull(false));
+    bar.addEventListener('click', e => { const b = e.target.closest('[data-fit]'); if (b) { setFit(b.dataset.fit); fullHint(2600); } });
+    // a pen stroke on the text is writing, not a call for the buttons (a tap on the pen bar or beside the text still shows them)
+    document.addEventListener('pointerdown', e => { if (!S.full || e.target.closest('#fullBar')) return; if ((document.body.dataset.inktool || 'select') !== 'select' && e.target.closest('#reader')) return; fullHint(); }, { passive: true });
     document.addEventListener('pointermove', e => { if (S.full && e.pointerType === 'mouse' && e.clientY < 90) fullHint(); }, { passive: true });
-    x.addEventListener('pointerenter', () => { clearTimeout(FULL.t); x.classList.add('on'); });
-    x.addEventListener('focus', () => fullHint(6000));
+    bar.addEventListener('pointerenter', () => { clearTimeout(FULL.t); bar.classList.add('on'); });
+    bar.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') fullHint(1600); });
+    bar.addEventListener('focusin', () => fullHint(6000));
     // the browser's own way out (Esc, its bar or gesture) ends the mode too
     const left = () => { if (S.full && FULL.br && !fsEl()) toggleFull(false); };
     document.addEventListener('fullscreenchange', left); document.addEventListener('webkitfullscreenchange', left);
   }
+  /* 화면 맞춤 (O): how 전체화면 lays the text out on the whole display — 세로 화면, one page at a time as before (a phone held
+     upright, a tall screen), or 가로 화면, two pages side by side as a book lies open (a monitor, a tablet on its side), always
+     in pages. A screen too narrow for two pages of 16 letters a line shows one. Remembered; outside 전체화면 it waits for Z. */
+  const spreadNow = () => !!(S.full && S.fit === 'wide');
+  function setFit(v) {
+    v = v === 'tall' || v === 'wide' ? v : S.fit === 'wide' ? 'tall' : 'wide';
+    const changed = v !== S.fit; S.fit = v; store.set('fit', v); renderFullBar();
+    if (changed && S.full) {
+      syncPaged();
+      // (the pager lays the pages out at once when it starts, a frame later when it was on already)
+      requestAnimationFrame(() => requestAnimationFrame(() => toast(v === 'tall' ? '세로 화면: 한 쪽씩 보여 줍니다 (O로 바꾸기)'
+        : window.LVPager && LVPager.cols() === 2 ? '가로 화면: 두 쪽을 나란히 펼쳐 넘깁니다 (O로 바꾸기)' : '가로 화면: 이 화면은 두 쪽을 펼치기에 좁아 한 쪽씩 보여 줍니다', 2600)));
+    } else if (changed) toast(`전체화면(Z)에서 ${v === 'tall' ? '한 쪽씩' : '두 쪽을 나란히 펼쳐'} 보여 줍니다.`, 2600);
+    applyView();
+  }
   // 페이지 넘김 (frontend/pager.js): the text in pages turned sideways, or the usual scroll; it stays on the same text
   function togglePaged() {
+    if (spreadNow()) { toast('가로 화면 맞춤은 두 쪽을 펼쳐 넘깁니다. 위아래로 스크롤하려면 O를 눌러 세로 화면으로 바꾸세요.', 4200); return; }
     S.paged = !S.paged; store.set('paged', S.paged); syncPaged(); applyView();
     toast(S.paged ? '페이지 넘김: 옆으로 쓸어 넘기거나 ← → 키, 아래 막대로 넘깁니다.' : '위아래 스크롤로 돌아왔습니다.');
   }
   // the choice is kept, but pages are made only from a document: the start screen keeps its one plain page
-  function syncPaged() { if (window.LVPager) LVPager.set(S.paged && !!S.doc); }
+  // (the spread mark, and what the caller changes with it — the bars of 전체화면 — change the sheet, so they are put on only
+  // once the pager has noted the place in the text)
+  function syncPaged(also) {
+    const sp = spreadNow(), b = document.body, ch = b.classList.contains('spread') !== sp;
+    const prep = () => { if (also) also(); b.classList.toggle('spread', sp); };
+    if (!window.LVPager) return prep();
+    const was = LVPager.on(); LVPager.set((S.paged || sp) && !!S.doc, prep);
+    if (was && (ch || also) && LVPager.on()) LVPager.refresh();
+  }
   function toggleTr() { S.showTr = !S.showTr; if (S.doc) renderReader(); applyView(); if (S.tab === 'translate') renderPane(); }
   function toggleFig() { S.showFig = !S.showFig; store.set('showFig', S.showFig); if (S.doc) renderReader(); applyView(); toast(S.showFig ? '그림·표를 펼쳤습니다.' : '그림·표를 한 줄로 접었습니다.'); }
   function setFs(v) { S.fs = Math.max(13, Math.min(30, Math.round(v))); store.set('fs', S.fs); applyView(); }
@@ -968,7 +1009,7 @@ LV_FILE('frontend/app.js', function () {
     S.cur = { sid, wi: wi == null ? null : wi, pid: s.p };
     $('#insp').classList.remove('min');
     markCur(); paintVec(); paintAttnCur(); renderLegend(); renderPane(); pxLater(); openLater();
-    if (S.paged && window.LVPager && LVPager.on()) { const e = $(`#reader .s[data-sid="${sid}"]`); if (scroll) LVPager.reveal(e); else LVPager.uncover(e); return; }   // 페이지 넘김: turn to its page (and clear of the panel on phones)
+    if (window.LVPager && LVPager.on()) { const e = $(`#reader .s[data-sid="${sid}"]`); if (scroll) LVPager.reveal(e); else LVPager.uncover(e); return; }   // 페이지 넘김: turn to its page (and clear of the panel on phones)
     if (scroll) { const e = $(`#reader .s[data-sid="${sid}"]`); e && e.scrollIntoView({ block: matchMedia('(max-width: 900px)').matches ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   }
   function step(d) {
@@ -1598,7 +1639,7 @@ LV_FILE('frontend/app.js', function () {
     const top = Math.max(0, vr.top), bottom = Math.min(innerHeight, vr.bottom), ahead = Math.max(200, bottom - top);
     const ids = [];
     // 페이지 넘김: the page on screen and the next one (pages sit side by side, so height says nothing)
-    const pg = S.paged && window.LVPager ? LVPager.view() : null;
+    const pg = window.LVPager ? LVPager.view() : null;
     if (pg) {
       for (const pe of $$('#reader .para')) {
         const r = pe.getBoundingClientRect(); if (r.right < pg.left || r.left > pg.right) continue;
@@ -1948,6 +1989,7 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^[1-7]$/.test(k)) { setUnit(UNITS[+k - 1]); return; }
     if (k === 'z') { toggleFull(); return; }
+    if (k === 'o') { setFit(); return; }   // O: 전체화면 laid out for a tall or a wide screen
     if (S.full && (k === 'escape' || k === 'l' || k === '[' || k === ']' || k === '\\')) { toggleFull(false); if (k === 'escape') return; if (k === 'l') { showSide(true); return; } }   // a bar asked for: show the bars again
     if (k === '[') { $('#btnLib').click(); return; }
     if (k === 'l') { showSide(!sideShown()); return; }   // L: the 분석 · 보기 · 표시 panel on the left
@@ -1959,7 +2001,7 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
     if (k === 'b') { togglePaged(); return; }   // B (book) — P is the pen's
     // 페이지 넘김: Page Down / Space and Page Up / Shift+Space turn pages, Home / End go to the first / last; ← → turn pages
     // too unless a word is chosen (then they still move from word to word)
-    if (S.paged && window.LVPager && LVPager.on()) {
+    if (window.LVPager && LVPager.on()) {
       if (k === 'pagedown' || (k === ' ' && !e.shiftKey)) { e.preventDefault(); LVPager.turn(1); return; }
       if (k === 'pageup' || (k === ' ' && e.shiftKey)) { e.preventDefault(); LVPager.turn(-1); return; }
       if (k === 'home' || k === 'end') { e.preventDefault(); LVPager.go(k === 'home' ? 0 : LVPager.pages() - 1); return; }

@@ -2,7 +2,7 @@ LV_FILE('frontend/pager.js', function (G) {
   /* LinguaVec Web — frontend/pager.js
    * 페이지 넘김: besides the usual scroll, the text can be read a page at a time and turned sideways.
    *
-   *   LVPager.set(on) · on() · turn(±1) · go(page) · reveal(el) · refresh() · reset() · view() · page() · pages()
+   *   LVPager.set(on) · on() · turn(±1) · go(page) · reveal(el) · refresh() · reset() · view() · page() · pages() · cols()
    *
    * The sheet (#reader) becomes one page high and clips; its content moves into one strip (.pg-flow) laid out in CSS
    * columns, one page per view, the column gap being the two side margins. Turning slides the strip with a transform.
@@ -21,7 +21,7 @@ LV_FILE('frontend/pager.js', function (G) {
   const R = () => $('#reader'), W = () => $('#readerWrap');
   const F = () => { const r = R(), f = r && r.firstElementChild; return f && f.classList.contains('pg-flow') ? f : null; };
   const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let on = false, x = 0, v = 0, target = 0, raf = 0, last = 0, stepW = 1, pages = 1, maxX = 0, gap = 0, pad = [0, 0, 0, 0];
+  let on = false, x = 0, v = 0, target = 0, raf = 0, last = 0, stepW = 1, pages = 1, maxX = 0, gap = 0, pad = [0, 0, 0, 0], per = 1;
   let anchor = null, nav = null, dg = null, wh = null, dragged = 0, queued = 0, inited = false, dirty = false, mo = null;
   let ranges = [], win = null, findAll = false, barW = 0;
 
@@ -336,9 +336,19 @@ LV_FILE('frontend/pager.js', function (G) {
     // so every line breaks at the same word in both views and switching keeps the same first line.
     const inner = rr.width - (parseFloat(cs.borderLeftWidth) || 0) - (parseFloat(cs.borderRightWidth) || 0);
     stepW = Math.max(1, Math.round(inner));
-    const colW = Math.max(60, Math.floor((inner - pad[1] - pad[3]) * 64) / 64);
-    gap = stepW - colW;
-    if (f.style.width !== colW + 'px') f.style.width = colW + 'px';
+    let colW = Math.max(60, Math.floor((inner - pad[1] - pad[3]) * 64) / 64);
+    gap = stepW - colW; per = 1;
+    // 가로 화면 맞춤 (body.spread, app.js): two pages side by side, as a book lies open — two columns per view, the gap
+    // between them as wide as the two side margins, so column k + 2 starts exactly one view further on. Only where each page
+    // keeps 16 letters a line; a narrower screen shows one page at a time.
+    if (document.body.classList.contains('spread')) {
+      const g = pad[1] + pad[3], c2 = Math.floor(((stepW - 2 * g) / 2) * 64) / 64;
+      if (c2 >= 17 * (parseFloat(cs.fontSize) || 16)) { per = 2; colW = c2; gap = stepW / 2 - c2; }
+    }
+    r.classList.toggle('pg-two', per === 2);
+    const fw = (per === 2 ? 2 * colW + gap : colW) + 'px';
+    if (f.style.width !== fw) f.style.width = fw;
+    if (f.style.columnCount !== String(per)) f.style.columnCount = per;
     if (f.style.columnGap !== gap + 'px') f.style.columnGap = gap + 'px';
     // the page reaches down to the bottom of the reading area, leaving room for the page bar — on a phone, above the folded
     // analysis panel (open or folded, the page is the same size, so opening it does not lay the pages out again). Measured
@@ -347,7 +357,8 @@ LV_FILE('frontend/pager.js', function (G) {
     let bottom = Math.min(wr.bottom + sy, window.visualViewport ? visualViewport.height + visualViewport.offsetTop : innerHeight);
     const ins = panel(), tabs = ins && ins.querySelector('.tabs');
     if (ins) bottom = Math.min(bottom, innerHeight - (tabs ? tabs.getBoundingClientRect().bottom - ins.getBoundingClientRect().top + 1 : 62));
-    const h = Math.max(280, Math.floor(bottom - (rr.top + sy) - 52));
+    // (52 px for the page bar under the page; 전체화면 has no bar and says how much to leave in --pgfoot)
+    const foot = parseFloat(cs.getPropertyValue('--pgfoot')), h = Math.max(280, Math.floor(bottom - (rr.top + sy) - (foot >= 0 ? foot : 52)));
     r.style.setProperty('--pgh', h + 'px');
     r.style.setProperty('--pgc', Math.max(120, h - pad[0] - pad[2]) + 'px');
     // (everything below is read first and written after, so the long column layout is worked out once, not per figure)
@@ -389,7 +400,7 @@ LV_FILE('frontend/pager.js', function (G) {
       if (fg.style.getPropertyValue('--pgx') !== x + 'px') fg.style.setProperty('--pgx', x + 'px');
     }
     for (const [tr, t] of cut) if (tr.classList.contains('pg-cut') !== t) tr.classList.toggle('pg-cut', t);
-    pages = Math.max(1, Math.round((f.scrollWidth + gap) / stepW));
+    pages = Math.max(1, Math.ceil(Math.max(1, Math.round((f.scrollWidth + gap) / (stepW / per))) / per));
     maxX = (pages - 1) * stepW;
     // how far each wide table can slide, now that the letters and the page width are settled
     const slide = [...tables].filter(([, m]) => m.wide).map(([tw]) => panMax(panOf(tw)));
@@ -436,12 +447,15 @@ LV_FILE('frontend/pager.js', function (G) {
   // place, even where a line happens to break at another word in the two views
   let left = null;
   const scrollPos = () => { const w = W(); return wrapScrolls(w) ? w.scrollTop : window.scrollY; };
-  function set(want) {
+  // prep: what changes the sheet with the switch (app.js: the two-page spread of 가로 화면 맞춤) — done once the place in the
+  // text is noted, before the pages or the scroll are laid out anew
+  function set(want, prep) {
     want = !!want; init();
-    if (want === on) return;
-    const r = R(); if (!r) return;
+    if (want === on) { if (prep) prep(); return; }
+    const r = R(); if (!r) { if (prep) prep(); return; }
     const keep = want ? (left && Math.abs(scrollPos() - left.y) < 2 && left.keep) || topPlaceScroll() : (firstPlace() || anchor);
     left = null;
+    if (prep) prep();
     stop(); dg = null; wh = null; findAll = false; dirty = false;
     on = want; document.body.classList.toggle('paged', on); document.documentElement.classList.toggle('pg-root', on);
     if (on) {
@@ -450,7 +464,7 @@ LV_FILE('frontend/pager.js', function (G) {
       x = target = p * stepW; v = 0; render(); applyWindow(p); settle();
     } else {
       unwrap(); win = null; ranges = []; if (nav) nav.hidden = true;
-      ['--pgh', '--pgg', '--pgc'].forEach(p => r.style.removeProperty(p));
+      ['--pgh', '--pgg', '--pgc'].forEach(p => r.style.removeProperty(p)); r.classList.remove('pg-two'); per = 1;
       scrollToPlace(keep);
       if (keep) left = { keep, y: scrollPos() };
       document.dispatchEvent(new CustomEvent('lvpage', { detail: { page: 0, pages: 1 } }));
@@ -638,5 +652,5 @@ LV_FILE('frontend/pager.js', function (G) {
   // the region worth preparing (정밀분석, 오픈소스 번역): the page on screen and the next one
   function view() { const r = R(); if (!on || !r) return null; const b = r.getBoundingClientRect(); return { left: b.left - 2, right: b.right + stepW, top: b.top, bottom: b.bottom }; }
 
-  G.LVPager = { set, on: () => on, turn, go, reveal, uncover, refresh, reset, view, page: () => pageNow(), pages: () => pages };
+  G.LVPager = { set, on: () => on, turn, go, reveal, uncover, refresh, reset, view, page: () => pageNow(), pages: () => pages, cols: () => (on ? per : 1) };
 });

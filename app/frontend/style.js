@@ -1212,10 +1212,23 @@ body.full .shell{grid-template-columns:minmax(0,1fr)!important}
 body.full .shell>.reader-wrap{grid-column:1}
 body.full .reader-wrap{padding-top:max(22px,env(safe-area-inset-top,0px))}
 body.full:not(.paged) .reader-wrap{padding-bottom:max(30vh,env(safe-area-inset-bottom,0px))}
-.full-x{position:fixed;top:max(12px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:70;display:inline-flex;align-items:center;gap:6px;padding:8px 13px 8px 11px;border:0;border-radius:980px;background:color-mix(in srgb,var(--ink) 80%,transparent);color:var(--paper);font:600 13px/1 var(--ui);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 6px 22px #0000002e;cursor:pointer;opacity:0;transform:translateY(-8px) scale(.96);pointer-events:none;transition:opacity .22s var(--ease),transform .32s var(--ease)}
-.full-x svg{width:14px;height:14px}
-body.full .full-x.on,body.full .full-x:focus-visible{opacity:1;transform:none;pointer-events:auto}
-body:not(.full) .full-x{display:none}
+/* a tap shows, top right: 세로 · 가로 화면 맞춤 (O) and 끝내기 */
+.full-bar{position:fixed;top:max(12px,env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:70;display:flex;align-items:center;gap:8px;opacity:0;transform:translateY(-8px) scale(.96);pointer-events:none;transition:opacity .22s var(--ease),transform .32s var(--ease)}
+body.full .full-bar.on,body.full .full-bar:has(:focus-visible){opacity:1;transform:none;pointer-events:auto}
+body:not(.full) .full-bar{display:none}
+.full-x,.full-fit{display:inline-flex;align-items:center;border:0;border-radius:980px;background:color-mix(in srgb,var(--ink) 80%,transparent);color:var(--paper);font:600 13px/1 var(--ui);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 6px 22px #0000002e}
+.full-x{gap:6px;padding:8px 13px 8px 11px;cursor:pointer}
+.full-x svg,.full-fit svg{width:14px;height:14px;flex:none}
+.full-fit{padding:3px;gap:2px}
+.full-fit button{display:inline-flex;align-items:center;gap:5px;padding:5px 10px 5px 8px;border:0;border-radius:980px;background:transparent;color:inherit;font:inherit;cursor:pointer;opacity:.7;transition:background .2s,opacity .2s}
+.full-fit button[aria-checked=true]{background:color-mix(in srgb,var(--paper) 24%,transparent);opacity:1}
+.full-fit button:hover{opacity:1}
+/* the page reaches down to the foot of the screen: 전체화면 has no page bar (pager.js reads --pgfoot) */
+body.full #reader{--pgfoot:18px}
+/* 가로 화면 맞춤: two pages side by side — the sheet grows to hold two lines of the usual length, and a fine fold runs
+   down between them (pager.js lays the two columns out and marks the sheet .pg-two) */
+body.full.spread .paper{max-width:calc(74em + 4 * clamp(18px,6vw,76px))}
+.paged .paper.pg-two{background-image:linear-gradient(90deg,transparent calc(50% - .5px),color-mix(in srgb,var(--ink) 12%,transparent) calc(50% - .5px),color-mix(in srgb,var(--ink) 12%,transparent) calc(50% + .5px),transparent calc(50% + .5px));background-size:100% calc(100% - 96px);background-position:center;background-repeat:no-repeat}
 /* the pen tools stay in 전체화면: on wide screens the bar stands in the left margin beside the text (as with the library closed) */
 @media (min-width:901px){
   body.full .reader-wrap{padding-left:max(clamp(12px,3vw,40px),66px)}
@@ -1223,6 +1236,17 @@ body:not(.full) .full-x{display:none}
 }
 /* narrow screens: the bar keeps its own row at the top, clear of the phone's status bar */
 @media (max-width:900px){body.full .inkdock{top:env(safe-area-inset-top,0px)}}
+/* a phone on its side: the screen is short, so the bar leaves its row and stands in the left margin as on wide screens,
+   and the page gets the whole height. Opened, it scrolls when its tools are taller than the screen; its palette opens
+   beside the button (ink.js), not inside the bar */
+@media (max-width:900px) and (orientation:landscape) and (max-height:560px){
+  body.full .reader-wrap{padding-left:max(66px,calc(env(safe-area-inset-left,0px) + 56px))}
+  body.full .inkdock{height:0;margin:0 auto;padding:0;background:none;top:0}
+  body.full .inkbar,body.full .inkbar.closed{position:absolute;left:auto;right:calc(100% + 10px);top:0;flex-direction:column;max-width:none;max-height:calc(100vh - 24px);overflow:hidden auto}
+  body.full .ink-tools{flex-direction:column}
+  body.full .ink-tg{flex-direction:column;width:40px;padding:4px 2px;font-size:10px;gap:1px}
+  body.full .ink-sep{width:24px;height:1px;margin:3px 0}
+}
 /* 분석 · 보기 · 표시 — the panel on the left: cards that fold open in place, several at once; 보기 and 표시 sit together as one group.
    Wide screens: a column beside the text (.no-side folds it away). Phones and tablets: a drawer from the left over a light scrim. */
 .side{background:var(--panel);border-right:1px solid var(--line);overflow:auto;overscroll-behavior:contain;padding:10px 8px 28px;display:flex;flex-direction:column;gap:10px;min-height:0;color:var(--ink);scrollbar-width:thin}

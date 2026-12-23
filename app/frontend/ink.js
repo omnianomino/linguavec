@@ -152,8 +152,9 @@ LV_FILE('frontend/ink.js', function () {
     const row = getComputedStyle(bar).flexDirection === 'row';
     pal.classList.toggle('row', row);
     pal.hidden = false; btn.setAttribute('aria-expanded', 'true');
-    if (getComputedStyle(pal).position === 'fixed') {   // small screens: under the button, kept on screen
-      pal.style.left = Math.max(8, Math.min(innerWidth - pal.offsetWidth - 8, r.left)) + 'px'; pal.style.top = (r.bottom + 6) + 'px';
+    if (getComputedStyle(pal).position === 'fixed') {   // small screens: under the button (beside it when the bar stands upright), kept on screen
+      if (row) { pal.style.left = Math.max(8, Math.min(innerWidth - pal.offsetWidth - 8, r.left)) + 'px'; pal.style.top = (r.bottom + 6) + 'px'; }
+      else { pal.style.left = (r.right + 8) + 'px'; pal.style.top = Math.max(8, Math.min(innerHeight - pal.offsetHeight - 8, r.top)) + 'px'; }
     } else {
       pal.style.left = (row ? r.left - br.left : br.width + 6) + 'px';
       pal.style.top = (row ? br.height + 6 : r.top - br.top) + 'px';
