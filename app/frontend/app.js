@@ -275,11 +275,12 @@ LV_FILE('frontend/app.js', function () {
     const text = r ? r.text : await pdfToText(bytes);
     if (!text.replace(/\[\[fig:[\w-]+\]\]/g, '').trim()) { toast('이 PDF에서 글자를 찾지 못했습니다. 스캔본이나 이미지로만 된 PDF는 열 수 없습니다.', 6000); return; }
     await openText(text, name, r ? { figs: r.figs } : undefined);
-    if (r && (r.counts.figures || r.counts.tables || r.counts.wordJoins)) {
+    if (r && (r.counts.figures || r.counts.tables || r.counts.wordJoins || r.counts.particleJoins)) {
       const what = [r.counts.figures ? `그림 ${r.counts.figures}개` : '', r.counts.tables ? `표 ${r.counts.tables}개` : ''].filter(Boolean).join('와 ');
       toast([
         what ? `${what}를 본문 흐름에 넣었습니다.${r.counts.tables ? ' 표는 선으로 그린 틀 안의 글자만 담고, 표 제목과 주석은 본문에 그대로 둡니다.' : ''} (G로 접기·펼치기)` : '',
         r.counts.wordJoins ? `줄 끝에서 끊긴 낱말 ${r.counts.wordJoins}곳을 이어 붙였습니다.` : '',
+        r.counts.particleJoins ? `영어 낱말과 떨어진 조사 ${r.counts.particleJoins}곳을 붙였습니다 ("AI 를" → "AI를").` : '',
       ].filter(Boolean).join(' '), 8000);
     }
   }

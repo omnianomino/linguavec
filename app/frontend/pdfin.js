@@ -72,6 +72,13 @@ LV_FILE('frontend/pdfin.js', function (G) {
   // particles after a Korean word (이 and 가 alone are left out: "그리고 | 이 교재의"), and the forms of 하다 / 되다
   const P_AFTER = /^(?:은|는|을|를|의|에|에서|에게|와|과|도|로|으로|만|까지|부터|처럼|만큼|마다|조차|밖에|이다|이며|이고|이나|이라는|이란|이라고|이었다|였다)+$/;
   const HA = /^(?:하[는고며여였지기게면니다던겠도자려므]|한다|했|해[서야도]|되[는고며어었지기게면니다던겠도]|된다|됐|시키|시켜|시켰|시킨|시킬|시킴)/;
+  // a Latin word (with the marks that close it) and the particles the file sets apart from it, by a space or by the end
+  // of a line ("AI 를", "Weber 는", "A330 이", "‘AI’ 가", "AI⏎의"): written together. 나 and 다 alone are left out (the
+  // words 나 "I" and 다 "all"), and so is one syllable before . or ) — a list marker such as "가."
+  const P_LAT = /^(?:(?:에|에서|에게|로|으로|와|과|만|까지|부터|처럼|보다|마다|만큼|조차|랑|이랑)(?:서|써|는|은|도|의|만|을|를|이|부터|까지|처럼|보다){0,2}|은|는|이|가|을|를|의|도|이다|이며|이고|이나|이라는|이란|이라고|이었다|이지만|이라면|라는|란|라고|였다|라면)$/;
+  const glueLatin = s => s.replace(/(\S*[A-Za-z][A-Za-z0-9+#\-]*[)\]'"’”」』〉》]*)[ \n]([가-힣]+)(?=$|[\s.,;:!?…)\]'"’”」』〉》·])/g, (m, w, p, at, str) =>
+    P_LAT.test(p) && /[A-Za-z0-9+#][)\]'"’”」』〉》]*$/.test(w) && !(p.length === 1 && /[.)]/.test(str.charAt(at + m.length))) ? (glued++, w + p) : m);
+  let glued = 0;
   const bare = w => w.replace(/^[(\[{'"“‘「『〈《]+|[,;:)\]}'"”’」』〉》]+$/g, '');
   // words of three characters or more from the translation word list, to recognise a word the document uses only once
   let LEX = null;
@@ -789,8 +796,9 @@ LV_FILE('frontend/pdfin.js', function (G) {
       if (join) { joins++; return ''; }
       return m === J_BODY ? '\n' : ' ';
     }) : s);
-    return { text, figs, counts: { figures: nFig, tables: nTab, pages: pdf.numPages, lineEnds: ends, wordJoins: joins } };
+    glued = 0; each(glueLatin);   // "AI 를" → "AI를" (see P_LAT)
+    return { text, figs, counts: { figures: nFig, tables: nTab, pages: pdf.numPages, lineEnds: ends, wordJoins: joins, particleJoins: glued } };
   }
 
-  G.LVPdfIn = { read, _test: { FIG_CAP, TAB_CAP, lib, graphics, textLines, regions, Joiner } };
+  G.LVPdfIn = { read, _test: { FIG_CAP, TAB_CAP, lib, graphics, textLines, regions, Joiner, glueLatin } };
 });
