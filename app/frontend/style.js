@@ -1225,10 +1225,9 @@ body:not(.full) .full-bar{display:none}
 .full-fit button:hover{opacity:1}
 /* the page reaches down to the foot of the screen: 전체화면 has no page bar (pager.js reads --pgfoot) */
 body.full #reader{--pgfoot:18px}
-/* 가로 화면 맞춤: two pages side by side — the sheet grows to hold two lines of the usual length, and a fine fold runs
-   down between them (pager.js lays the two columns out and marks the sheet .pg-two) */
-body.full.spread .paper{max-width:calc(74em + 4 * clamp(18px,6vw,76px))}
-.paged .paper.pg-two{background-image:linear-gradient(90deg,transparent calc(50% - .5px),color-mix(in srgb,var(--ink) 12%,transparent) calc(50% - .5px),color-mix(in srgb,var(--ink) 12%,transparent) calc(50% + .5px),transparent calc(50% + .5px));background-size:100% calc(100% - 96px);background-position:center;background-repeat:no-repeat}
+/* 가로 화면 맞춤 (app.js): the one page is made as wide as the screen, and its text, pictures and tables are laid out across
+   it again; the pen bar keeps to the left margin beside it */
+body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 /* the pen tools stay in 전체화면: on wide screens the bar stands in the left margin beside the text (as with the library closed) */
 @media (min-width:901px){
   body.full .reader-wrap{padding-left:max(clamp(12px,3vw,40px),66px)}
