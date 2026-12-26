@@ -17,7 +17,7 @@ LV_FILE('backend/ai.js', function (G) {
   /* ---------- precise unit analysis: checks on what the model returned ---------- */
   const POS_EN = new Set('NOUN PROPN VERB AUX ADJ ADV ADP DET PRON CCONJ SCONJ PART NUM INTJ PUNCT SYM X'.split(' '));
   const POS_KO = new Set('명사 대명사 수사 동사 형용사 관형사 부사 접속사 감탄사 서술격 관형형 부호'.split(' '));
-  const CL = new Set(['main', 'subordinate', 'relative', 'coordinate']);
+  const CL = new Set(['main', 'subordinate', 'relative', 'coordinate', 'noun', 'adverbial', 'quote']);
   const PH = new Set(['NP', 'VP', 'PP', 'ADJP', 'ADVP']);
   const ROLES = new Set(['S', 'V', 'O', 'C', 'A', 'M', '']);
   const int = v => (typeof v === 'number' && isFinite(v) ? Math.round(v) : typeof v === 'string' && /^\d+$/.test(v) ? +v : NaN);
@@ -82,7 +82,7 @@ LV_FILE('backend/ai.js', function (G) {
 `You are a linguistics tutor helping a Korean reader read an academic text closely.
 Analyze this ${lang === 'ko' ? 'Korean' : 'English'} sentence. Return ONLY JSON:
 {"tokens":[{"t":surface,"lemma":..,"pos":UPOS tag (NOUN,VERB,ADJ,ADV,ADP,DET,PRON,AUX,CCONJ,SCONJ,PART,NUM,PROPN,PUNCT) ${lang === 'ko' ? '— for Korean split each eojeol into morphemes and use 한국어 품사 names (명사,동사,형용사,부사,관형사,조사,어미,접사,부호)' : ''},"role":one of subject|predicate|object|complement|adverbial|modifier|null,"gloss":short Korean meaning}],
- "clauses":[{"text":..,"type":"main"|"subordinate"|"relative"|"coordinate","function":Korean explanation of what this clause does}],
+ "clauses":[{"text":..,"type":"main"|"subordinate"|"relative"|"coordinate"|"noun"|"adverbial"|"quote","function":Korean explanation of what this clause does}],
  "pattern":sentence pattern like "S-V-O" or Korean 문형,
  "skeleton":the core sentence with modifiers removed,
  "explain":2-4 Korean sentences explaining the structure and how to read it,
@@ -105,7 +105,7 @@ Return ONLY JSON: {"sentences":[{"id":..,"w":[..],"c":[..],"p":[..]}]} with one 
 - Korean token (어절): POS is the class of the whole 어절 by its head, one of 명사 대명사 수사 동사 형용사 관형사 부사 접속사 감탄사 서술격 관형형 부호. Use 서술격 for 체언+이다 (학생이다, 것이다), 관형형 for a verb or adjective in its adnominal form (어려운, 읽은, 연구하는, 대한), 접속사 for 접속 부사 (그러나, 따라서, 또한). lemma is the dictionary form of the head (용언은 "-다" 꼴, 체언은 조사를 뗀 꼴). morphemes are surface pieces that spell the token exactly, separated by spaces, each with a Sejong tag (NNG NNP NNB NP NR VV VA VX VCP VCN MM MAG MAJ IC JKS JKC JKG JKO JKB JKV JKQ JX JC EP EF EC ETN ETM XPN XSN XSV XSA XR SF SP SS SE SO SW SL SH SN): "연구/NNG 를/JKO", "읽/VV 었/EP 다/EF", "분석/NNG 하/XSV 였/EP 다/EF". When morphemes are fused in one syllable, keep the syllable whole and join its tags with "+": "했/VV+EP 다/EF", "어려운/VA+ETM", "간/VV+ETM".
 - Punctuation token: [token, "PUNCT" or "부호", "", ""].
 
-"c": clause segments [type, first index, last index], in order, covering every token exactly once. type is main, subordinate (부사절·명사절·인용절), relative (관계절·관형절) or coordinate (대등절). A clause interrupted by an embedded clause appears as two segments of its type. A sentence with one clause has one main segment.
+"c": clause segments [type, first index, last index], in order, covering every token exactly once. type is main, coordinate (대등절), subordinate (종속절: -어서·-면 clauses; English because/when/if clauses), relative (관계절·관형절), noun (명사절: -기·-음 clauses; English that/whether/wh- clauses used as a noun), adverbial (Korean 부사절: -도록·-게·없이 clauses) or quote (Korean 인용절: -다고·-라고 clauses). A clause interrupted by an embedded clause appears as two segments of its type. A sentence with one clause has one main segment.
 
 "p": sentence constituents [type, role, first index, last index], in order, not overlapping, each inside one clause segment. type is NP, VP, PP, ADJP or ADVP. role is S (subject 주어), V (predicate 서술어), O (object 목적어), C (complement 보어), A (adverbial 부사어), M (modifier 관형어) or "".
 - English: one phrase per constituent of its clause: the subject noun phrase with its determiners, adjectives and of-phrases; the whole verb group; each object, complement and adverbial.

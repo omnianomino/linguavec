@@ -11,7 +11,7 @@ LV_FILE('frontend/insight.js', function (G) {
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const PUNCT = w => !w || w.pos === 'PUNCT' || w.pos === '부호';
   const ROLE = { subject: '주어', predicate: '서술어', object: '목적어', complement: '보어', adverbial: '부사어', modifier: '수식어' };
-  const CL = { main: '주절', subordinate: '종속절', relative: '관계·관형절', coordinate: '대등절' };
+  const CL = { main: '주절', subordinate: '종속절', relative: '관계·관형절', coordinate: '대등절', noun: '명사절', adverbial: '부사절', quote: '인용절' };
   const PH = { NP: '명사구', VP: '동사구', PP: '전치사구', ADJP: '형용사구', ADVP: '부사구', clause: '절' };
   const PH_KO = { NP: '체언구', VP: '용언구', PP: '부사격 체언구', ADJP: '관형어구', ADVP: '부사구' };
   const phName = (s, t) => (s.lang === 'ko' ? PH_KO[t] : PH[t]) || t;
@@ -61,7 +61,7 @@ LV_FILE('frontend/insight.js', function (G) {
   }
   function complexity(s) {
     const t = s.clauses.map(c => c.type);
-    const coord = t.includes('coordinate'), emb = t.includes('subordinate') || t.includes('relative');
+    const coord = t.includes('coordinate'), emb = t.some(x => /^(subordinate|relative|noun|adverbial|quote)$/.test(x));
     return s.clauses.length < 2 ? '단문' : coord && emb ? '혼성문 (대등 + 종속)' : coord ? '중문 (대등하게 이어진 문장)' : '복문 (안은·이어진 문장)';
   }
   function voice(s) {
@@ -102,12 +102,16 @@ LV_FILE('frontend/insight.js', function (G) {
       let k = c.to - 1; while (k > c.from && PUNCT(s.words[k])) k--;
       const w = s.words[k];
       if (c.type === 'relative') return { by: w && w.t, f: '뒤 명사를 꾸밈(관형절)' };
+      if (c.type === 'noun') return { by: w && w.t, f: '문장에서 명사처럼 쓰임(명사절)' };
+      if (c.type === 'quote') return { by: w && w.conn ? '-' + w.conn : null, f: '말·생각의 내용(인용절)' };
+      if (c.type === 'adverbial') return { by: w && (w.conn ? '-' + w.conn : w.t), f: '서술어를 꾸밈(부사절)' };
       if (w && w.conn) return { by: '-' + w.conn, f: CONN_KO[w.conn] || '연결' };
       return { by: null, f: c.type === 'main' ? '문장의 중심' : '' };
     }
     let k = c.from; while (k < c.to && PUNCT(s.words[k])) k++;
     const w = s.words[k], l = w ? w.t.toLowerCase() : '';
     if (c.type === 'main') return { by: null, f: '문장의 중심' };
+    if (c.type === 'noun') return { by: w && /^(that|whether|if|what|how|why|who|where|when|which)$/i.test(l) ? w.t : null, f: '문장에서 명사처럼 쓰임(명사절)' };
     if (CONN_EN[l]) return { by: w.t, f: c.type === 'relative' && l === 'that' ? '앞 명사 수식' : CONN_EN[l] };
     return { by: null, f: c.type === 'relative' ? '앞 명사 수식' : c.type === 'coordinate' ? '대등 연결' : '' };
   }
@@ -172,22 +176,26 @@ LV_FILE('frontend/insight.js', function (G) {
           }
         }
         groups.forEach(g => { if (!g.role) { const it = g.items[g.items.length - 1]; g.role = W[it[0]].role; } });
-        for (let i = 0; i + 1 < s.clauses.length; i++) {
-          const c = s.clauses[i];
-          if (c.type !== 'coordinate') continue;
-          // a conjunct carries the 관형절·종속절 that lead into it: "내가 산 사과는 달고 | 배는 시다"
-          let st = i; while (st > 0 && /relative|subordinate/.test(s.clauses[st - 1].type)) st--;
-          const g = { kind: 'clause', items: [trimP(s, s.clauses[st].from, c.to)], conj: [], role: null };
-          let cj = c, j = i;
-          for (;;) {
-            let k = cj.to - 1; while (k > cj.from && PUNCT(W[k])) k--; g.conj.push(k);
-            let m = j + 1; while (s.clauses[m + 1] && !/main|coordinate/.test(s.clauses[m].type)) m++;
-            g.items.push(trimP(s, s.clauses[j + 1].from, s.clauses[m].to));
-            j = m; cj = s.clauses[m];
-            if (cj.type !== 'coordinate' || !s.clauses[m + 1]) break;
+        // 절: a -고 · -며 · -지만 clause and the clause after it at the same level, each with whatever it holds
+        // ("[내가 산 사과와 배는 달고] [맛있었다]", "[학생들이 문제를 풀고] [답을 비교하도록]")
+        const xs = clauseSpans(s), done = new Set();
+        const lastW = u => { let k = u.to - 1; while (k > u.from && PUNCT(W[k])) k--; return k; };
+        const at = x => { let e = x; while (e < W.length && (PUNCT(W[e]) || W[e].pos === '접속사')) e++; return e; };   // past the comma after a clause
+        xs.filter(u => u.type === 'coordinate').sort((a, b) => a.from - b.from).forEach(a => {
+          if (done.has(a)) return;
+          const g = { kind: 'clause', items: [trimP(s, a.from, a.to)], conj: [], role: null };
+          for (let cj = a; cj && cj.type === 'coordinate';) {
+            done.add(cj); g.conj.push(lastW(cj));
+            const par = xs.filter(v => v !== cj && v.from <= cj.from && v.to >= cj.to && v.to - v.from > cj.to - cj.from).sort((x, y) => (x.to - x.from) - (y.to - y.from))[0];
+            const b0 = at(cj.to);
+            let v = xs.find(x => x.from === b0 && (!par || x.to <= par.to)), end = v ? v.to : par ? par.to : W.length;
+            while (v && !/^(main|coordinate)$/.test(v.type)) { const nx = xs.find(x => x.from === at(v.to) && (!par || x.to <= par.to)); if (!nx) break; v = nx; end = v.to; }
+            if (end <= b0) break;
+            g.items.push(trimP(s, b0, end));
+            cj = v && v.type === 'coordinate' && v.from >= b0 ? v : null;
           }
-          groups.push(g); i = j;
-        }
+          if (g.items.length > 1) groups.push(g);
+        });
       } else {
         const gapOf = (a, b) => { if (b <= a) return null; const seps = []; let conj = false; for (let k = a; k < b; k++) { if (!SEP_EN(W[k]) && !(W[k].pos === 'ADV' && /^(also|then)$/i.test(W[k].t))) return null; seps.push(k); if (W[k].pos === 'CCONJ') conj = true; } return { seps, conj }; };
         const compat = (p, q) => p.type === q.type || (p.type === 'PP' && q.type === 'NP') || (p.type === 'ADJP' && q.type === 'NP') || (p.type === 'NP' && q.type === 'ADJP');
@@ -203,6 +211,29 @@ LV_FILE('frontend/insight.js', function (G) {
             cur.items.push([q.from, q.to]); cur.conj.push(...gap.seps); if (gap.conj) cur.any = true;
           } else cur = null;
         }
+        // inside one phrase: "Teachers and parents", "the long and difficult exams", "from Europe and Asia", "engineers, designers, and marketers"
+        ph.forEach(p => {
+          if (!/^(NP|PP|ADJP)$/.test(p.type)) return;
+          for (let c = p.from + 1; c < p.to - 1; c++) {
+            if (W[c].pos !== 'CCONJ' || !/^(and|or)$/i.test(W[c].t)) continue;
+            const L = W[c - 1].t === ',' ? c - 2 : c - 1;
+            // (an adverb may stand before the last adjective: "faster and more comfortable", "clean, and surprisingly quiet")
+            const adj = W[L].pos === 'ADJ' && (W[c + 1].pos === 'ADJ' || (W[c + 1].pos === 'ADV' && c + 2 < p.to && W[c + 2].pos === 'ADJ')), noun = /^(NOUN|PROPN)$/.test(W[L].pos) && /^(NOUN|PROPN)$/.test(W[c + 1].pos);
+            if (!adj && !noun) continue;
+            const ok = adj ? (k => W[k].pos === 'ADJ') : (k => /^(NOUN|PROPN)$/.test(W[k].pos));
+            const sep = k => W[k] && (W[k].t === ',' || (W[k].pos === 'CCONJ' && /^(and|or)$/i.test(W[k].t)));
+            const items = [], conj = [];
+            let a = L; while (a - 1 >= p.from && ok(a - 1) && !adj) a--;
+            items.push([a, L + 1]); if (L < c - 1) conj.push(c - 1); conj.push(c);
+            // back over earlier items: ", designers"
+            for (let k = a - 1; k > p.from && W[k].t === ',' && ok(k - 1); ) { let b = k - 1; while (b - 1 >= p.from && ok(b - 1) && !adj) b--; items.unshift([b, k]); conj.unshift(k); k = b - 1; }
+            let e = c + 1; if (adj && W[e].pos === 'ADV') e++; while (e + 1 < p.to && ok(e + 1) && !adj) e++;
+            items.push([c + 1, e + 1]);
+            if (groups.some(g => g.items.some(it => it[0] === items[0][0]))) break;
+            groups.push({ kind: adj ? 'ADJP' : 'NP', items, conj, role: p.role, any: true });
+            break;
+          }
+        });
         // verbs that share a subject: "read, annotate, and summarize articles", "process sequences and capture dependencies"
         s.clauses.forEach(c => {
           const vps = ph.filter(p => p.type === 'VP' && p.from >= c.from && p.to <= c.to);
@@ -215,7 +246,8 @@ LV_FILE('frontend/insight.js', function (G) {
             const seps = []; let conj = false; for (let z = k + 1; z <= end; z++) { seps.push(z); if (W[z].pos === 'CCONJ') conj = true; }
             if (!g) { g = { kind: 'VP', items: [[v.from, k + 1]], conj: [], role: 'predicate', any: false }; groups.push(g); }
             else g.items[g.items.length - 1][1] = k + 1;
-            g.items.push([u.from, u.to]); g.conj.push(...seps); if (conj) g.any = true;
+            g.items.push([end + 1, u.to]); g.conj.push(...seps); if (conj) g.any = true;
+            if (W[u.from] && /^to$/i.test(W[u.from].t) && g.items.length === 2) { for (let z = g.items[0][0]; z < g.items[0][1]; z++) if (/^to$/i.test(W[z].t) && W[z].pos === 'PART') { g.items[0][0] = z; break; } }
             const nxt = vps[x + 2]; let stop = c.to; if (nxt) stop = nxt.from;
             let e = stop; while (e > u.to && (PUNCT(W[e - 1]) || SEP_EN(W[e - 1]) || W[e - 1].pos === 'ADV')) e--;
             g.items[g.items.length - 1][1] = Math.max(u.to, e);
@@ -236,15 +268,25 @@ LV_FILE('frontend/insight.js', function (G) {
         s.clauses.forEach((c, i) => {
           if (c.type !== 'coordinate' || !i) return;
           // the first conjunct is the nearest main or coordinate clause before it, with any relative or subordinate clause inside it
-          let k = i - 1; while (k > 0 && (s.clauses[k].type === 'relative' || s.clauses[k].type === 'subordinate')) k--;
-          const prev = s.clauses[k].type === 'relative' || s.clauses[k].type === 'subordinate' ? s.clauses[i - 1] : s.clauses[k];
+          let k = i - 1; while (k > 0 && !/^(main|coordinate)$/.test(s.clauses[k].type)) k--;
+          const prev = !/^(main|coordinate)$/.test(s.clauses[k].type) ? s.clauses[i - 1] : s.clauses[k];
           let a = c.from; const conj = [];
           while (a < c.to && (SEP_EN(W[a]) || PUNCT(W[a]))) { if (!PUNCT(W[a]) || W[a].t === ',') conj.push(a); a++; }
           const last = groups[groups.length - 1];
-          let m = i; while (s.clauses[m + 1] && /relative|subordinate/.test(s.clauses[m + 1].type)) m++;   // and the clauses that hang off it: "they argue | that …"
+          let m = i; while (s.clauses[m + 1] && /relative|subordinate|noun|quote|adverbial/.test(s.clauses[m + 1].type)) m++;   // and the clauses that hang off it: "they argue | that …"
           const end = s.clauses[m].to;
           if (last && last.kind === 'clause' && last.items[last.items.length - 1][1] >= prev.to - 1) { last.items.push(trimP(s, a, end)); last.conj.push(...conj); return; }
           groups.push({ kind: 'clause', items: [trimP(s, prev.from, c.from), trimP(s, a, end)], conj, role: null });
+        });
+        groups.forEach(g => { if (g.kind !== 'clause') return; const a = g.items[0][0]; if (W[a] && /^(either|neither|both|whether)$/i.test(W[a].t) && g.items[0][1] > a + 1) { g.conj.push(a); g.corr = W[a].t.toLowerCase(); g.items[0][0]++; } });
+        clauseSpans(s).forEach(u => {
+          if (!/^(noun|relative|subordinate)$/.test(u.type)) return;
+          const v = clauseSpans(s).find(x => x !== u && x.type === u.type && x.from >= u.to && x.from <= u.to + 2 && W.slice(u.to, x.from).some(w => w.pos === 'CCONJ') && W.slice(u.to, x.from).every(w => w.pos === 'CCONJ' || PUNCT(w)));
+          if (!v) return;
+          let k = u.to; while (k < v.from && W[k].pos !== 'CCONJ') k++;
+          const last = groups[groups.length - 1];
+          if (last && last.kind === 'clause' && last.items[last.items.length - 1][0] === u.from) { last.items.push(trimP(s, v.from, v.to)); last.conj.push(k); return; }
+          groups.push({ kind: 'clause', items: [trimP(s, u.from, u.to), trimP(s, v.from, v.to)], conj: [k], role: null });
         });
       }
       groups.forEach((g, i) => { g.n = i; });
@@ -257,7 +299,7 @@ LV_FILE('frontend/insight.js', function (G) {
      성분 · 구: words and phrases joined inside one 성분 ("사과와 배를", "read, annotate, and summarize"); 절: clauses joined
      as equals. On the page each item gets a circled number in the text colour of its own category (tint → { fg, name, on }):
      no highlight, no frame — the colours of the 보기 underneath stay as they are. */
-  function parallels(s, level) { return coord(s).filter(g => (level === 'clause') === (g.kind === 'clause')); }
+  function parallels(s, level) { return level === 'all' ? coord(s) : coord(s).filter(g => (level === 'clause') === (g.kind === 'clause')); }
   const parWant = g => g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v';
   function paintPar(root, doc, level, tint) {
     root.querySelectorAll('.pnw').forEach(b => { const n = b.querySelector('.pn'); if (n) n.remove(); b.replaceWith(...b.childNodes); });
@@ -283,6 +325,89 @@ LV_FILE('frontend/insight.js', function (G) {
     });
   }
 
+  /* ---------- the 구 and 절 that 보기 > 문장성분 draws (app.js sentHTML) ----------
+     phrases(s): the 구 the reader shows — the analysis's own, and in Korean a 관형어 joined to the noun after it ("새로운
+     기술을", "사람의 숙련을") and a 부사 to the 부사 after it ("더 빨리"), never across a clause.
+     clauseSpans(s): in a sentence of two clauses or more, every clause with its whole extent [from, to). The pieces of one
+     clause that an embedded clause cuts apart ("The model | that learns from data | improves", "연구진은 | … | 지도하였다")
+     are one span, and an embedded clause widens the clause it stands in — 관형절 · 명사절 · 부사절 · 인용절, and in English
+     an adverbial clause too (Korean 이어진 문장: the 앞 절 stands beside the 뒤 절). A Korean embedded clause without a
+     subject of its own also takes the -고/-면 clauses just before it ("[학생들이 문제를 풀고 답을 비교하도록] 지도하였다").
+     h: how many levels are nested inside it (its line stands that much farther from the words); dir: the side its noun or
+     host lies on (r/l), drawn as an arrow; seg: the clause segments it is made of. */
+  function phrases(s) {
+    if (s.lang !== 'ko' || s.px) return s.phrases;
+    return cached(s, 'ph', () => {
+      const W = s.words, out = [];
+      const clEnd = k => W[k].pos === '관형형' && (s.clauses.some(c => c.type === 'relative' && c.to - 1 === k) || (!W[k].aj && W[k - 1] && W[k - 1].cls === W[k].cls && (!!W[k - 1].josa || W[k - 1].pos === '부사')));
+      const mod = p => (p.type === 'ADJP' && !clEnd(p.to - 1)) || (p.type === 'NP' && (W[p.to - 1].jk === 'g' || !!W[p.to - 1].gen));
+      // 사과와 배는, 교사와 학생, 학부모가: a list of nouns is one 구
+      const list = (l, p) => l.type === 'NP' && /^(NP|PP)$/.test(p.type) && (W[l.to - 1].jk === 'c' || (W[l.to] && W[l.to].t === ',' && W[l.to - 1].bare && p.from === l.to + 1));
+      const cop = p => p.type === 'VP' && p.to - p.from === 1 && W[p.from].pos === '서술격';   // 내 동생이다: a 명사구 with 이다
+      s.phrases.slice().sort((a, b) => a.from - b.from).forEach(p => {
+        const l = out[out.length - 1];
+        if (l && (l.to === p.from || list(l, p)) && W[l.from].cls === W[p.from].cls && ((l.mod && (/^(NP|PP|ADJP)$/.test(p.type) || cop(p))) || list(l, p) || (l.type === 'ADVP' && p.type === 'ADVP'))) Object.assign(l, { to: p.to, type: cop(p) ? 'NP' : p.type, mod: mod(p) });
+        else out.push(Object.assign({}, p, { mod: mod(p) }));
+      });
+      return out;
+    });
+  }
+  const EMB_KO = /^(relative|noun|adverbial|quote)$/, EMB_EN = /^(relative|noun|subordinate)$/;
+  const COORD_KO = /^(고|며|거나|든지|지만|는데|은데|나)$/;
+  function clauseSpans(s) {
+    return cached(s, 'xc', () => {
+      const C = s.clauses, W = s.words, ko = isKo(s), emb = ko ? EMB_KO : EMB_EN;
+      if (C.length < 2) return [];
+      const pred = c => { if (c.frag) return false; for (let k = c.from; k < c.to; k++) { const w = W[k]; if (ko ? w.final || w.conn || /^(동사|형용사|서술격|관형형)$/.test(w.pos) : /^(VERB|AUX)$/.test(w.pos)) return true; } return false; };
+      const U = [], of = [];
+      C.forEach((c, i) => {
+        if (of[i]) return;
+        const u = { type: c.type, seg: [i], from: c.from, to: c.to }; U.push(u); of[i] = u;
+        // a piece with no predicate (a topic or subject the next clause cut off) goes on in the next piece of its type
+        if (!pred(c)) for (let j = i + 1; j < C.length; j++) if (!of[j] && C[j].type === c.type) { u.seg.push(j); of[j] = u; u.to = C[j].to; if (pred(C[j])) break; }
+      });
+      // its own subject: not the clause's last word, whose 조사 tells what the clause is to the sentence (보호하기가)
+      const last = u => { const c = C[u.seg[u.seg.length - 1]]; let k = c.to - 1; while (k > c.from && /^(부호|PUNCT)$/.test(W[k].pos)) k--; return k; };
+      const subj = u => { const e = last(u); return u.seg.some(i => { for (let k = C[i].from; k < C[i].to; k++) if (k !== e && W[k].jk === 's' && !(W[k + 1] && /^(되|된|될|됐|아니|아닌)/.test(W[k + 1].t))) return true; return false; }); };
+      const coordA = u => u.type === 'coordinate' && COORD_KO.test(W[last(u)].conn || '');
+      // Korean: [A-고 B-어서], [비가 그치면 … 하겠다고], [늘리고 … 낮추는] 정책: B takes in the clause right before it
+      const takes = (b, a) => {
+        if (a.type === 'main' || b.type === 'main' || a === b) return false;
+        if (b.type === 'relative' || b.type === 'noun') return coordA(a) && (!subj(b) || (subj(a) && subj(b)));
+        if (b.type === 'quote' || b.type === 'adverbial') return (coordA(a) || a.type === 'subordinate') && (!subj(b) || (coordA(a) && subj(a) && subj(b)));
+        return (b.type === 'subordinate' && coordA(a) && !subj(b)) || (a.type === 'subordinate' && subj(a));
+      };
+      for (let pass = 0, moved = true; moved && pass < 8; pass++) {
+        moved = false;
+        U.forEach(u => {
+          if (emb.test(u.type)) {
+            // the clause it stands in: Korean, the one after it; English, the one before it (or after, at the start)
+            const a = u.seg[0], b = u.seg[u.seg.length - 1];
+            let h = of[ko || a === 0 ? b + 1 : a - 1] || of[b + 1];
+            if (!ko) while (h && h.type === u.type && h.to === u.from && h.seg[0] > 0 && /^(CCONJ|PUNCT)$/.test((W[C[h.seg[h.seg.length - 1]].to - 1] || {}).pos)) h = of[h.seg[0] - 1];
+            if (h && h !== u) {
+              if (u.from < h.from) { h.from = u.from; moved = true; }
+              if (u.to > h.to) { h.to = u.to; moved = true; }
+            }
+          }
+          if (ko) {
+            const a = U.find(v => v !== u && v.to === u.from && v.from < u.from);
+            if (a && takes(u, a)) { u.from = a.from; moved = true; }
+          }
+        });
+      }
+      U.forEach(u => { let e = u.to; while (e - 1 > u.from && W[e - 1] && (W[e - 1].pos === 'CCONJ' || W[e - 1].t === ',' || W[e - 1].t === '그리고')) e--; if (e < u.to && !U.some(v => v !== u && v.from >= u.from && v.to === u.to)) u.to = e; });
+      U.forEach(u => {
+        u.inner = U.filter(v => v !== u && v.from >= u.from && v.to <= u.to && v.to - v.from < u.to - u.from);
+        if (ko) u.dir = u.type === 'main' || u.type === 'coordinate' ? '' : 'r';
+        else u.dir = u.type === 'relative' ? 'l' : emb.test(u.type) ? (u.seg[0] === 0 ? 'r' : 'l') : '';
+      });
+      const height = u => u.h != null ? u.h : (u.h = u.inner.length ? 1 + Math.max(...u.inner.map(height)) : 0);
+      U.forEach(height);
+      return U;
+    });
+  }
+
   /* ---------- 성분 구조와 계층: clause → 성분 → 구 → 단어 ---------- */
   function tree(s) {
     return cached(s, 'tree', () => {
@@ -300,7 +425,8 @@ LV_FILE('frontend/insight.js', function (G) {
         else if (c.type === 'relative') {
           if (ko) waiting = node;                                   // 관형절 comes before the noun it modifies
           else if (lastChunk) lastChunk.kids.push(node); else main.kids.push(node);
-        } else if (c.type === 'subordinate') { node.role = 'adverbial'; main.kids.push(node); }
+        } else if (/^(subordinate|adverbial)$/.test(c.type)) { node.role = 'adverbial'; main.kids.push(node); }
+        else if (/^(noun|quote)$/.test(c.type)) { node.role = c.type === 'quote' ? 'complement' : 'object'; main.kids.push(node); }
         else { root.push(node); host = node; }
         if (c.type !== 'relative' || !ko) { const l = mine[mine.length - 1]; if (l) lastChunk = l; }
         if (ko && c.type !== 'relative' && waiting && mine.length) { mine[0].kids.unshift(waiting); waiting = null; }
@@ -711,7 +837,7 @@ LV_FILE('frontend/insight.js', function (G) {
   /* ---------- the syntax card (pane) ---------- */
   const SYN = [['coord', '병렬 구조'], ['phrase', '구 구조'], ['tree', '성분 계층'], ['attn', '어텐션']];   // the pane's tabs
   const LAYERS = SYN.filter(x => x[0] !== 'coord');   // what can be laid over the page; 병렬 is a part of 문장성분
-  const PAR_NONE = { role: '나란히 이어진 같은 성분', phrase: '나란히 이어진 구', clause: '대등하게 이어진 절' };
+  const PAR_NONE = { role: '나란히 이어진 같은 성분 · 구', phrase: '나란히 이어진 구', clause: '대등하게 이어진 절', all: '나란히 이어진 성분 · 구 · 절' };
   const tintStyle = (c, fg, bg) => c ? `${fg}:${c.fg};${bg}:${c.bg}` : '';
   const tintTag = c => c && c.name ? `<span class="tag ct" style="--cc:${c.fg};--cb:${c.bg}">${esc(c.name)}</span>` : '';
   function synSeg(mode) { return `<div class="segm" role="radiogroup" aria-label="구문 겹쳐 보기">${SYN.map(([k, n]) => `<button role="radio" data-do="syn" data-v="${k}" aria-checked="${k === mode}">${n}</button>`).join('')}</div>`; }
@@ -729,7 +855,7 @@ LV_FILE('frontend/insight.js', function (G) {
         const names = [...new Set(cols.filter(Boolean).map(c => c.name))];
         return `<div class="cg" data-g="${g.n % 6}"${cols[0] ? ` style="${tintStyle(cols[0], '--sgc', '--sgb')}"` : ''}><div class="cg-h"><b>${KIND[g.kind] || g.kind} 병렬</b>${cols[0] ? names.map(n => tintTag(cols.find(c => c && c.name === n))).join('') : g.role ? `<span class="tag" style="background:var(--r-${g.role})">${ROLE[g.role]}</span>` : ''}<small>${g.items.length}개${g.corr ? ' · 상관 접속 ' + esc(g.corr) : ''}</small></div><div class="cg-i">${g.items.map(([a, b], i) => `<span${cols[i] ? ` style="${tintStyle(cols[i], '--sgc', '--sgb')}"` : ''}><i>${NUMS[i] || i + 1}</i>${esc(join(s, a, b))}</span>`).join(`<em>${esc(g.conj.map(k => s.words[k] && s.words[k].t).filter(t => t && t !== ',').slice(0, 1)[0] || ',')}</em>`)}</div></div>`;
       }).join('')
-        : `<p class="muted">이 문장에서는 ${PAR_NONE[lv]}을 찾지 못했습니다. ${lv === 'clause' ? '-고 · -며 · -지만, and · but · or로 대등하게 이어진 절' : '쉼표나 and · or, 와 · 과 · 및으로 이어진 말'}이 병렬 구조입니다. 보기 메뉴의 문장성분에서 성분 · 구 · 절을 바꿔 보세요.</p>`;
+        : `<p class="muted">이 문장에서는 ${PAR_NONE[lv]}을 찾지 못했습니다. ${lv === 'clause' ? '-고 · -며 · -지만, and · but · or로 대등하게 이어진 절' : '쉼표나 and · or, 와 · 과 · 및으로 이어진 말'}이 병렬 구조입니다.${lv === 'all' ? '' : ` 보기 메뉴의 문장성분에서 ${lv === 'clause' ? '성분이나 구' : '절'}도 켜 보세요.`}</p>`;
     } else if (mode === 'phrase') {
       const br = (c, ci) => { const phs = s.phrases.filter(p => p.from >= c.from && p.to <= c.to).sort((a, b) => a.from - b.from); let h = '', k = c.from; phs.forEach(p => { if (p.from > k) h += `<span class="bw">${esc(join(s, k, p.from))}</span>`; const t = tint && tint(headWord(s, p)); h += `<span class="bk" data-k="${esc(p.type)}"${t ? ` style="${tintStyle(t, '--pt', '--pc')}"` : ''}><sub>${esc(p.type)}</sub>${esc(join(s, p.from, p.to))}</span>`; k = p.to; }); if (k < c.to) h += `<span class="bw">${esc(join(s, k, c.to))}</span>`; return `<span class="bk cl" data-t="${c.type}"><sub>${c.type === 'main' ? 'S' : "S'"} ${CL[c.type]}</sub>${h}</span>`; };
       body = `<div class="brk">${s.clauses.map(br).join(' ')}</div><p class="muted">NP 명사구 · VP 동사구 · PP 전치사(부사격)구 · ADJP 형용사(관형)구 · ADVP 부사구. 바깥 괄호는 절(S)입니다.${tint ? ' 괄호 색은 지금 보기의 색을 따릅니다.' : ''}</p>`;
@@ -794,5 +920,5 @@ LV_FILE('frontend/insight.js', function (G) {
       <p class="muted fine">규칙 기반 추정입니다 — 같은 낱말(어휘 사슬), 앞을 가리키는 지시어, 연결어·요약 표지, 거리를 점수로 매긴 뒤 소프트맥스로 나눈 값으로, 언어 모델의 실제 어텐션 가중치는 아닙니다. 각 ${w}이 다른 ${w}들에 나눠 준 주의를 합하면 100%입니다.</p></div></section>`;
   }
 
-  G.LVInsight = { coord, parallels, paintPar, chunks, tree, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
+  G.LVInsight = { coord, parallels, phrases, clauseSpans, paintPar, chunks, tree, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
 });

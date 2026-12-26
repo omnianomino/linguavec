@@ -35,7 +35,7 @@ LV_FILE('frontend/app.js', function () {
 
   const POS_KO = { NOUN: '명사', PROPN: '고유명사', VERB: '동사', AUX: '조동사', ADJ: '형용사', ADV: '부사', ADP: '전치사', DET: '한정사', PRON: '대명사', CCONJ: '등위접속사', SCONJ: '종속접속사', PART: '불변화사', NUM: '수사', INTJ: '감탄사', PUNCT: '부호', SYM: '기호', X: '기타' };
   const ROLE_KO = { subject: '주어', predicate: '서술어', object: '목적어', complement: '보어', adverbial: '부사어', modifier: '수식어' };
-  const CL_KO = { main: '주절', subordinate: '종속절', relative: '관계·관형절', coordinate: '대등절' };
+  const CL_KO = { main: '주절', subordinate: '종속절', relative: '관계·관형절', coordinate: '대등절', noun: '명사절', adverbial: '부사절', quote: '인용절' };
   /* 보기 categories, by the grammar they follow (기준): 한국어 학교 문법 or 영어 문법. Each: key · name · colour · a short
      definition (shown when the pointer rests on it). The reader marks every word with its key under both (data-kc · data-ec,
      data-kr · data-er, and its phrase data-pk · data-pe), so switching the 기준 only rewrites the colour rules. Words of the
@@ -54,12 +54,19 @@ LV_FILE('frontend/app.js', function () {
       en: 'NP 명사구 (NP) p 명사가 중심, 한정사·형용사가 붙음 (skilled workers)|VP 동사구 (VP) p 조동사와 본동사의 덩어리 (have been learning)|PP 전치사구 (PP) p 전치사 + 명사(구) (from data, of their work)|ADJP 형용사구 (AdjP) p 형용사가 중심 (very important)|ADVP 부사구 (AdvP) p 부사가 중심 (very carefully)',
     },
     clause: {
-      ko: 'main 주절 k 문장의 중심이 되는 절, 이어진 문장의 뒤 절|coordinate 대등절 k -고·-며·-지만 등으로 나란히 이어진 앞 절|subordinate 종속절 k -면서·-어서·-면 등으로 이유·조건·때를 더하는 앞 절|relative 관형절 k -ㄴ·-는·-ㄹ로 체언을 꾸미는 안긴 절 (경험이 많은 장인)',
-      en: 'main 주절 k Main clause. 혼자서 문장이 될 수 있는 절|coordinate 등위절 k and·but·or로 대등하게 이어진 절|subordinate 종속절 k because·when·if·that 등이 이끌어 주절에 기대는 절|relative 관계절 k who·which·that으로 명사를 꾸미는 절 (that learn from data)',
+      ko: 'main 주절 k 문장의 중심이 되는 절, 이어진 문장의 뒤 절|coordinate 대등절 k -고·-며·-지만 등으로 나란히 이어진 앞 절|subordinate 종속절 k -면서·-어서·-면 등으로 이유·조건·때를 더하는 앞 절|relative 관형절 k -ㄴ·-는·-ㄹ로 체언을 꾸미는 안긴 절 (경험이 많은 장인)|noun 명사절 k -기·-음으로 명사처럼 쓰이는 안긴 절 (비가 오기를)|adverbial 부사절 k -게·-도록·없이로 서술어를 꾸미는 안긴 절 (목이 터지게)|quote 인용절 k -다고·-라고로 남의 말·생각을 옮긴 안긴 절 (비가 온다고)',
+      en: 'main 주절 k Main clause. 혼자서 문장이 될 수 있는 절|coordinate 등위절 k and·but·or로 대등하게 이어진 절|subordinate 종속절 k because·when·if 등이 이끌어 주절에 기대는 부사절|relative 관계절 k who·which·that으로 명사를 꾸미는 절 (that learn from data)|noun 명사절 k that·whether·what 등이 이끌어 주어·목적어가 되는 절 (that the plan works)',
     },
   };
   // where a category's mark sits in the text, under each 기준 (K = its key)
-  const CSEL = { pos: ['[data-kc=K]', '[data-ec=K]'], role: ['.w[data-kr=K]', '.w[data-er=K]'], phrase: ['.ph[data-pk=K]', '.ph[data-pe=K]'], clause: ['.cl[data-t=K]', '.cl[data-t=K]'] };
+  // (구 · 절 are lines, not colours: their mark is the line's span, .xp under the words, .xc over them — see markSpans)
+  const CSEL = { pos: ['[data-kc=K]', '[data-ec=K]'], role: ['.w[data-kr=K]', '.w[data-er=K]'], phrase: ['.xp[data-pk=K]', '.xp[data-pe=K]'], clause: ['.xc[data-t=K]', '.xc[data-t=K]'] };
+  // the line of each 구 and 절 category: one colour per layer, the pattern tells the kind
+  const XPAT_KO = { NP: '실선', VP: '파선', PP: '1점 쇄선', ADJP: '점선', ADVP: '긴 파선', main: '실선', coordinate: '이중선', subordinate: '파선', relative: '점선', noun: '1점 쇄선', adverbial: '긴 파선', quote: '2점 쇄선' };
+  const catTip = (mode, c) => mode === 'phrase' ? `${c.d} — 글 아래 ${XPAT_KO[c.k]}` : mode === 'clause' ? `${c.d} — 글 위 ${XPAT_KO[c.k]}` : c.d;
+  // a small picture of the line, for the chips and the menu (its own pattern, so it shows even when the category is off)
+  const lineDir = k => std() === 'ko' ? (/^(relative|noun|adverbial|quote|subordinate)$/.test(k) ? 'r' : '') : k === 'relative' ? 'l' : '';
+  const lineSample = (mode, c) => mode === 'phrase' ? `<i class="xs xs-p" style="--pat:var(--xp-${c.k})" aria-hidden="true"></i>` : mode === 'clause' ? `<i class="xs xs-c" data-t="${c.k}"${lineDir(c.k) ? ` data-dir="${lineDir(c.k)}"` : ''} style="--pat:var(--xk-${c.k})" aria-hidden="true"></i>` : '';
   const CATS = {};
   Object.entries(CDEF).forEach(([mode, by]) => { CATS[mode] = {}; Object.entries(by).forEach(([lg, str], li) => CATS[mode][lg] = str.split('|').map(x => {
     const [, k, n, v, d] = /^(\S+) (.+?) (\w) (.+)$/.exec(x);
@@ -133,6 +140,8 @@ LV_FILE('frontend/app.js', function () {
     Object.keys(CATS).forEach(mode => catList(mode).forEach(c => {
       const st = catState(mode, c.k);
       if (!st.on) return;
+      // 구 · 절: the line of the category (a category that is off has none, so nothing is drawn); 표시 is for 품사 and 성분 only
+      if (mode === 'phrase' || mode === 'clause') { css.push(c.sel.map(s => '#reader ' + s).join(',') + `{--pat:var(--x${mode === 'phrase' ? 'p' : 'k'}-${c.k})}`); return; }
       // four independent ways to show a category: highlight, text colour, text size, typeface
       const decl = [], bg = hlOf(c, st), fg = fgOf(c, st);
       if (S.fx.hl) decl.push(c.line && !st.bg ? `text-decoration:underline 2px ${bg};text-underline-offset:4px` : `background:${bg}`);
@@ -141,7 +150,7 @@ LV_FILE('frontend/app.js', function () {
       if (S.fx.size && st.size !== 100) decl.push(`font-size:${st.size / 100}em`);
       if (S.fx.font && st.font && FONTS[st.font]) decl.push(FONTS[st.font].css);
       decl.push(...emCss(st));
-      if (decl.length) css.push(c.sel.map(s => `.c-${mode} ${s}`).join(',') + '{' + decl.join(';') + '}');
+      if (decl.length) css.push(c.sel.map(s => mode === 'role' ? `.c-role.l-r ${s}` : `.c-${mode} ${s}`).join(',') + '{' + decl.join(';') + '}');
     }));
     $('#catStyle').textContent = css.join('\n');
   }
@@ -152,7 +161,9 @@ LV_FILE('frontend/app.js', function () {
   // colours, letter size, theme and translation settings are still remembered, and so is 페이지 넘김 (the user's choice, 2026-12-18).
   const S = {
     proj: null, doc: null, status: {},
-    unit: 'para', color: 'none', std: null, lastSc: 'role', sim: false, fs: store.get('fs', 19), target: store.get('target', 'ko'),
+    unit: 'para', color: 'none', std: null, sim: false,
+    // 문장성분 shows any of three together: 성분 (colours, with 표시) · 구 (lines under the words) · 절 (lines over them)
+    sc: Object.assign({ role: true, phrase: false, clause: false }, store.get('sc', {})), fs: store.get('fs', 19), target: store.get('target', 'ko'),
     focus: false, full: false, fit: store.get('fit', 'tall') === 'wide' ? 'wide' : 'tall', paged: store.get('paged', false), showTr: false, showFig: store.get('showFig', true), tab: 'analysis', cur: { sid: null, wi: null, pid: null }, kw: null, busy: {},
     ui: { lib: false, tools: true, insp: false },
     mode: store.get('mode', 'white'), cats: store.get('cats', {}),
@@ -306,27 +317,69 @@ LV_FILE('frontend/app.js', function () {
   }
 
   /* ---------------- reader ---------------- */
-  function sentHTML(s) {
-    const a = S.proj.ann[s.id] || {};
-    const phAt = {}; phrasesOf(s).forEach(p => { if ((s.lang === 'en' || s.px || isPhrase(s, p)) && p.to - p.from >= 1) phAt[p.from] = p; });   // built-in Korean phrases are mostly single words; a precise analysis groups them
-    let h = `<span class="s${a.hl ? ' hl-' + a.hl : ''}${a.memo ? ' has-memo' : ''}${s.px ? ' px' : ''}" data-sid="${s.id}">`;
-    s.clauses.forEach((c, ci) => {
-      // (between two clauses only where the text has a space: an opening quote can end one clause — "같은 '|자동화'를")
-      const w0 = s.words[c.from];
-      if (ci && (!w0 || needSpace(s, s.words[c.from - 1], w0))) h += ' ';
-      h += `<span class="cl" data-t="${c.type}" data-k="${CL_KO[c.type]}">`;
-      let open = null;
-      for (let k = c.from; k < c.to; k++) {
-        const w = s.words[k], prev = s.words[k - 1];
-        if (open && k >= open.to) { h += '</span>'; open = null; }
-        if (k > c.from && needSpace(s, prev, w)) h += ' ';
-        if (!open && phAt[k] && phAt[k].to <= c.to) { open = phAt[k]; h += `<span class="ph" data-k="${open.type}"${isPhrase(s, open) ? dAttr(['pk', 'pe'], phKeys(s, open)) : ''}>`; }
-        h += wordHTML(s, w, k);
+  /* 보기 > 문장성분 can draw 구 under the words and 절 over them (markSpans): each a span around its words, so its line runs
+     exactly as far as it reaches; one that holds another stands a step farther from the words (--d, --h), so nested and
+     overlapping ones stay apart. What is joined as equals is drawn too: each item, and all of them together. */
+  const markMemo = new WeakMap();
+  function markSpans(s) {
+    const P = S.color === 'role' && S.sc.phrase, C = S.color === 'role' && S.sc.clause, key = (P ? 'p' : '') + (C ? 'c' : '');
+    if (!key || !window.LVInsight || !LVInsight.clauseSpans) return { list: [], h: 0, d: 0 };
+    let m = markMemo.get(s.words); if (!m) markMemo.set(s.words, m = {});
+    if (m[key]) return m[key];
+    const W = s.words, punct = k => !!W[k] && /^(PUNCT|부호)$/.test(W[k].pos), cand = [];
+    const add = (a, b, r, x) => { while (a < b && punct(a)) a++; while (b > a && punct(b - 1)) b--; if (b > a) cand.push(Object.assign({ a, b, r }, x)); };
+    if (C) LVInsight.clauseSpans(s).forEach(u => add(u.from, u.to, 0, { t: u.type, dir: u.dir || '' }));
+    if (P) {
+      LVInsight.coord(s).forEach(g => { if (g.kind === 'clause') return; const ks = phKeys(s, { type: g.kind }); add(g.items[0][0], g.items[g.items.length - 1][1], 1, { ks }); g.items.forEach(([a, b]) => add(a, b, 1, { ks, it: 1 })); });
+      phrasesOf(s).forEach(p => { if (isPhrase(s, p)) add(p.from, p.to, 1, { ks: phKeys(s, p) }); });
+    }
+    // one line per reach and layer; one that crosses another of its own layer is left out (a 구 may cross a 절: it is cut there)
+    const keep = [];
+    cand.forEach(x => { if (!keep.some(y => y.r === x.r && ((y.a === x.a && y.b === x.b) || (y.a < x.a && x.a < y.b && y.b < x.b) || (x.a < y.a && y.a < x.b && x.b < y.b)))) keep.push(x); });
+    const lev = x => x.lv != null ? x.lv : (x.lv = Math.max(-1, ...keep.filter(y => y !== x && y.r === x.r && y.a >= x.a && y.b <= x.b).map(lev)) + 1);
+    keep.forEach(lev);
+    const top = r => keep.reduce((n, x) => x.r === r ? Math.max(n, x.lv + 1) : n, 0);
+    return (m[key] = { list: keep, h: top(0), d: top(1) });
+  }
+  // the room between lines that the lines need (px): 절 above the words, 구 below them
+  const markRoom = x => Math.max(x.h ? 4 + 6 * x.h : 0, x.d ? 5 * x.d - 2 : 0);
+  /* a sentence's spans, properly nested. A 절 line (rank 0) is never cut; a 구 line (1) only where a 절 line crosses it; the
+     clause pieces (.cl, 2) and phrases (.ph, 3) the reader always marks give way to any line they cross. A span that is cut
+     closes there and goes on in a new piece: data-cx "a" (it goes on after) · "b" (it began before). */
+  function nestHTML(s, els) {
+    els.sort((x, y) => x.a - y.a || y.b - x.b || x.r - y.r);
+    const out = [], st = [], n = s.words.length;
+    const open = (e, cont) => { st.push({ e, at: out.length, cont }); out.push(e.tag(cont ? 'b' : '')); };
+    const cut = p => { out[p.at] = p.e.tag((p.cont ? 'b' : '') + 'a'); out.push('</span>'); };
+    let x = 0;
+    for (let k = 0; k <= n; k++) {
+      let carry = [];
+      for (let i; (i = st.map(p => p.e.b === k).lastIndexOf(true)) >= 0;) {
+        const up = st.splice(i + 1); for (let j = up.length - 1; j >= 0; j--) cut(up[j]);
+        out.push('</span>'); st.pop(); carry = up.map(p => p.e).concat(carry);
       }
-      if (open) h += '</span>';
-      h += '</span>';
-    });
-    h += '</span>';
+      carry.forEach(e => open(e, true));
+      if (k === n) break;
+      // (a space only where the text has one: an opening quote can end one clause — "같은 '|자동화'를")
+      if (k > 0 && needSpace(s, s.words[k - 1], s.words[k])) out.push(' ');
+      for (; x < els.length && els[x].a === k; x++) {
+        const e = els[x], up = [];
+        if (e.r < 2) while (st.length && st[st.length - 1].e.r > e.r && st[st.length - 1].e.b < e.b) { const p = st.pop(); cut(p); up.unshift(p); }
+        open(e, false); up.forEach(p => open(p.e, true));
+      }
+      out.push(wordHTML(s, s.words[k], k));
+    }
+    return out.join('');
+  }
+  const cxA = cx => cx ? ` data-cx="${cx}"` : '';
+  function sentHTML(s) {
+    const a = S.proj.ann[s.id] || {}, els = [];
+    s.clauses.forEach(c => { if (c.to > c.from) els.push({ a: c.from, b: c.to, r: 2, tag: cx => `<span class="cl" data-t="${c.type}" data-k="${CL_KO[c.type] || c.type}"${cxA(cx)}>` }); });
+    // the phrases the reader marks, one at a time and never across a clause (built-in Korean phrases are mostly single words; a precise analysis groups them)
+    const phAt = {}; phrasesOf(s).forEach(p => { if ((s.lang === 'en' || s.px || isPhrase(s, p)) && p.to - p.from >= 1) phAt[p.from] = p; });
+    s.clauses.forEach(c => { for (let k = c.from, end = -1; k < c.to; k++) if (k >= end && phAt[k] && phAt[k].to <= c.to) { const p = phAt[k]; end = p.to; els.push({ a: p.from, b: p.to, r: 3, tag: cx => `<span class="ph" data-k="${p.type}"${isPhrase(s, p) ? dAttr(['pk', 'pe'], phKeys(s, p)) : ''}${cxA(cx)}>` }); } });
+    markSpans(s).list.forEach(m => els.push({ a: m.a, b: m.b, r: m.r, tag: m.r ? cx => `<span class="xp"${dAttr(['pk', 'pe'], m.ks)}${m.it ? ' data-it' : ''}${cxA(cx)} style="--d:${m.lv}">` : () => `<span class="xc" data-t="${m.t}"${m.dir ? ` data-dir="${m.dir}"` : ''} style="--h:${m.lv}">` }));
+    let h = `<span class="s${a.hl ? ' hl-' + a.hl : ''}${a.memo ? ' has-memo' : ''}${s.px ? ' px' : ''}" data-sid="${s.id}">` + nestHTML(s, els) + '</span>';
     if (S.showTr) {
       const saved = savedTr(S.target, s.id), tr = saved || trOf(S.target, s.id), mode = trMode();
       const wait = mode === 'open' && openWants(S.target, s.id);   // the model's translation is still to come; the draft stands in for it
@@ -371,18 +424,8 @@ LV_FILE('frontend/app.js', function () {
   const isPhrase = (s, p) => { let n = 0; for (let k = p.from; k < p.to; k++) if (s.words[k] && !/^(PUNCT|부호)$/.test(s.words[k].pos)) n++; return n > 1; };
   // the 구 the reader shows: the analysis's own, and in Korean a 관형어 joined to the noun after it ("새로운 기술을",
   // "세 가지 방법을", "사람의 숙련을") and a 부사 to the 부사 after it ("더 빨리") — never across a clause
-  const phMemo = new WeakMap();
-  function phrasesOf(s) {
-    if (s.lang !== 'ko' || s.px) return s.phrases;
-    let out = phMemo.get(s.words); if (out) return out;
-    const W = s.words, mod = p => p.type === 'ADJP' || (p.type === 'NP' && W[p.to - 1].jk === 'g'); out = [];
-    s.phrases.slice().sort((a, b) => a.from - b.from).forEach(p => {
-      const l = out[out.length - 1];
-      if (l && l.to === p.from && W[l.from].cls === W[p.from].cls && ((l.mod && /^(NP|PP|ADJP)$/.test(p.type)) || (l.type === 'ADVP' && p.type === 'ADVP'))) Object.assign(l, { to: p.to, type: p.type, mod: mod(p) });
-      else out.push(Object.assign({}, p, { mod: mod(p) }));
-    });
-    phMemo.set(s.words, out); return out;
-  }
+  // (the same 구 the analysis card and the 구 lines use: LVInsight.phrases)
+  const phrasesOf = s => window.LVInsight && LVInsight.phrases ? LVInsight.phrases(s) : s.phrases;
   const phKeys = (s, p) => s.lang === 'ko' ? [p.type === 'PP' ? 'NP' : p.type, p.type] : [p.type === 'PP' ? 'ADVP' : p.type === 'ADJP' ? null : p.type, p.type];
   const dAttr = (n, ks) => (ks[0] ? ` data-${n[0]}="${ks[0]}"` : '') + (ks[1] ? ` data-${n[1]}="${ks[1]}"` : '');
   function wordHTML(s, w, k) {
@@ -435,7 +478,9 @@ LV_FILE('frontend/app.js', function () {
     S.doc.paragraphs.forEach((p, pi) => {
       if (p.fig) { html.push(figHTML(p, pi)); return; }
       const li = isLi(p) ? ' li' + (isLi(S.doc.paragraphs[pi + 1]) ? ' li-next' : '') : '';
-      html.push(`<div class="para${p.heading ? ' h' : ''}${li}" data-pid="${pi}">${p.sids.map(id => sentHTML(sentById(id))).join(' ')}</div>`);
+      // room for the 구 · 절 lines: the same for every line of the paragraph, as much as its deepest sentence needs
+      const room = p.sids.reduce((n, id) => Math.max(n, markRoom(markSpans(sentById(id)))), 0);
+      html.push(`<div class="para${p.heading ? ' h' : ''}${li}" data-pid="${pi}"${room ? ` style="--xx:${room}px"` : ''}>${p.sids.map(id => sentHTML(sentById(id))).join(' ')}</div>`);
     });
     synKey = parKey = ''; r.innerHTML = html.join('');
     applyView(); markCur(); paintVec();
@@ -448,8 +493,9 @@ LV_FILE('frontend/app.js', function () {
   function setTrSize(v) { S.trSize = Math.max(50, Math.min(160, Math.round(v / 10) * 10)); store.set('trSize', S.trSize); applyView(); }
   function applyView() {
     const b = document.body;
-    b.className = b.className.replace(/\b(g|c|syn)-\w+/g, '').trim();
+    b.className = b.className.replace(/\b(g|c|syn|l)-\w+/g, '').trim();
     b.classList.add('g-' + S.unit, 'c-' + S.color);
+    if (S.color === 'role') SC.forEach(m => { if (S.sc[m]) b.classList.add('l-' + m[0]); });   // l-r 성분 · l-p 구 · l-c 절
     if (synActive()) b.classList.add('syn-' + S.syn);
     b.classList.toggle('par-on', parActive());
     paintSyntax();
@@ -468,19 +514,26 @@ LV_FILE('frontend/app.js', function () {
   function renderBar() {
     const v = $('#vUnit'); if (!v) return;
     v.innerHTML = `<b class="tv">${UNIT_KO[S.unit]}</b><i class="tv acc" id="tagUnit"${PX.on ? '' : ' hidden'}>정밀</i>${synActive() ? `<i class="tv acc" title="겹쳐 보기">${SYN_SHORT[S.syn]}</i>` : ''}${S.sim ? '<i class="tv acc" title="의미 유사도">유사도</i>' : ''}`;
-    const view = catList() ? `<b class="tv"><i class="tv-dots" aria-hidden="true">${catList().filter(x => catState(S.color, x.k).on).slice(0, 4).map(x => `<i style="background:${hlOf(x, catState(S.color, x.k))}"></i>`).join('')}</i>${COLOR_KO[S.color]}</b>` : '';
+    const dots = colorsOn() ? `<i class="tv-dots" aria-hidden="true">${catList().filter(x => catState(S.color, x.k).on).slice(0, 4).map(x => `<i style="background:${hlOf(x, catState(S.color, x.k))}"></i>`).join('')}</i>` : '';
+    const view = catList() ? `<b class="tv">${dots}${COLOR_KO[S.color]}</b>${S.color === 'role' ? `<i class="tv acc" title="문장성분에서 켜 둔 것">${layersName()}</i>` : ''}` : '';
     let c = view ? view + `<i class="tv std" title="${STD_KO[std()]} 문법 기준">${STD_KO[std()]}</i>` : '<span class="tv mute">없음</span>';
-    if (parActive()) c += `<i class="tv acc" title="문장성분 — 병렬 구조 (${SC_KO[S.color]})">병렬</i>`;
+    if (parActive()) c += `<i class="tv acc" title="문장성분 — 병렬 구조">병렬</i>`;
     $('#vColor').innerHTML = c;
     const r = [S.paged && '페이지', S.focus && '집중', S.showTr && '번역 병기', S.fs !== 19 && `글자 ${S.fs}`].filter(Boolean);
     $('#vRead').innerHTML = r.length ? r.map(x => `<b class="tv">${x}</b>`).join('') : '<span class="tv mute">기본</span>';
   }
   /* 구문 겹쳐 보기: a layer over 품사 · 문장성분 (or over no colours) that borrows their colours */
   const synActive = () => S.syn !== 'off';
-  const parActive = () => !!(S.par && SC.includes(S.color));   // 병렬 shows only while 보기 is 문장성분 (성분 · 구 · 절)
-  // 보기: 품사, or 문장성분 read at one of three sizes — 성분 (role) · 구 (phrase) · 절 (clause)
-  const COLOR_KO = { none: '보기 없음', pos: '품사', role: '문장성분', phrase: '구', clause: '절' };
+  const parActive = () => !!(S.par && S.color === 'role');   // 병렬 shows only while 보기 is 문장성분
+  /* 보기: 품사, or 문장성분 — and under it any of 성분 (role: colours, with 표시) · 구 (phrase: lines under the words) ·
+     절 (clause: lines over them), together, each in a colour of its own */
+  const COLOR_KO = { none: '보기 없음', pos: '품사', role: '문장성분' };
   const SC = ['role', 'phrase', 'clause'], SC_KO = { role: '성분', phrase: '구', clause: '절' };
+  const layersName = () => SC.filter(m => S.sc[m]).map(m => SC_KO[m]).join('·');
+  // the words are coloured by category, and 표시 applies: 품사, or 문장성분 with 성분 on
+  const colorsOn = () => S.color === 'pos' || (S.color === 'role' && !!S.sc.role);
+  // what 병렬 numbers: the clauses joined as equals while 절 is on, the words and phrases while 성분 or 구 is
+  const parLevel = () => { const c = !!S.sc.clause, w = !!(S.sc.role || S.sc.phrase); return c && w ? 'all' : c ? 'clause' : 'role'; };
   const STD_KO = { ko: '한국어', en: '영어' };
   function catKey(mode, s, k) {
     const w = s.words[k], i = std() === 'ko' ? 0 : 1; if (!w) return null;
@@ -492,40 +545,47 @@ LV_FILE('frontend/app.js', function () {
   }
   // the colour of the category a word belongs to in the chosen 보기: fg (strong: frames, numbers, labels), bg (its highlight)
   function synTint(s, k) {
+    if (!colorsOn()) return null;
     const list = catList(), key = list && catKey(S.color, s, k), c = key && list.find(x => x.k === key);
     if (!c) return null;
     const st = catState(S.color, key);
     return { fg: st.fg || (st.bg ? `color-mix(in srgb, ${st.bg} 60%, #000)` : `var(${tvar(c)})`), bg: hlOf(c, st), name: c.n, k: key };
   }
-  // 병렬 numbers take the text colour (글자색) of the category their item belongs to: its 성분 or its 절 (k = the item's
-  // head word), and at 구 the kind of phrase the group joins — a one-word item ("surveys, interviews") is a 명사구 there too
+  // 병렬 numbers take a colour that says what is joined: 절 in the 절 colour; words and phrases in the text colour (글자색)
+  // of the item's 성분 (k = its head word) while 성분 is on, otherwise in the 구 colour, named by the kind of phrase the group
+  // joins — a one-word item ("surveys, interviews") is a 명사구 there too
   function parTint(s, k, g) {
-    const list = catList(), key = list && (S.color === 'phrase' && g && g.kind !== 'clause' ? phKeys(s, { type: g.kind })[std() === 'ko' ? 0 : 1] : catKey(S.color, s, k)), c = key && list.find(x => x.k === key);
-    if (!c) return null;
-    const st = catState(S.color, key);
-    return { fg: fgOf(c, st), bg: hlOf(c, st), name: c.n, on: st.on, k: key };
+    const pick = (m, key, fg) => { const c = key && catList(m).find(x => x.k === key); if (!c) return null; const st = catState(m, key); return { fg: fg || fgOf(c, st), bg: fg ? 'transparent' : hlOf(c, st), name: c.n, on: st.on, k: key, m }; };
+    if (g && g.kind === 'clause') return pick('clause', catKey('clause', s, k), 'var(--x-clause)') || { fg: 'var(--x-clause)', bg: 'transparent', name: '절', on: true, m: 'clause' };
+    if (S.sc.role) return pick('role', catKey('role', s, k));
+    return g ? pick('phrase', phKeys(s, { type: g.kind })[std() === 'ko' ? 0 : 1], 'var(--x-phrase)') : null;
   }
   // how many parallel structures each category heads, for the legend chips while 병렬 is on
   const parMemo = new WeakMap();
   function parallelCounts() {
     if (!S.doc || !parActive()) return {};
     let m = parMemo.get(S.doc); if (!m) parMemo.set(S.doc, m = {});
-    const key = S.color + std() + '|' + S.doc.sentences.filter(s => s.px).length;
+    const key = parLevel() + std() + '|' + S.doc.sentences.filter(s => s.px).length;
     if (m[key]) return m[key];
-    const n = {};
-    S.doc.sentences.forEach(s => LVInsight.parallels(s, S.color).forEach(g => { const [a, b] = g.items[0], t = parTint(s, LVInsight.spanHead(s, a, b, g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v'), g); if (t) n[t.k] = (n[t.k] || 0) + 1; }));
+    // by layer: how many groups each 성분, kind of 구 and kind of 절 heads
+    const n = { role: {}, phrase: {}, clause: {}, all: 0 }, i = std() === 'ko' ? 0 : 1, inc = (o, k) => { if (k) o[k] = (o[k] || 0) + 1; };
+    S.doc.sentences.forEach(s => LVInsight.parallels(s, parLevel()).forEach(g => {
+      const [a, b] = g.items[0], h = LVInsight.spanHead(s, a, b, g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v');
+      n.all++;
+      if (g.kind === 'clause') inc(n.clause, catKey('clause', s, h)); else { inc(n.role, catKey('role', s, h)); inc(n.phrase, phKeys(s, { type: g.kind })[i]); }
+    }));
     return (m[key] = n);
   }
-  const parTotal = () => Object.values(parallelCounts()).reduce((a, b) => a + b, 0);
+  const parTotal = () => parallelCounts().all || 0;
   /* mark the reader's words once per document, view, colours and layer; the attention layer paints one item at a time */
   let synKey = '', parKey = '';
   function paintSyntax() {
     const r = $('#reader'); if (!r || !window.LVInsight) return;
     const on = !!(synActive() && S.doc);
-    const key = on ? [S.syn, S.color, std(), JSON.stringify(S.cats[S.color] || {}), S.doc.sentences.length, r.childElementCount].join('|') : '';
-    if (key !== synKey) { synKey = key; LVInsight.decorate(r, on ? S.doc : null, on ? S.syn : null, on && catList() ? synTint : null); }
-    const pk = parActive() && S.doc ? [S.color, std(), JSON.stringify(S.cats[S.color] || {}), S.doc.sentences.length, S.doc.sentences.filter(s => s.px).length, r.childElementCount].join('|') : '';
-    if (pk !== parKey) { parKey = pk; LVInsight.paintPar(r, pk ? S.doc : null, pk ? S.color : null, parTint); }
+    const key = on ? [S.syn, S.color, layersName(), std(), JSON.stringify(S.cats[S.color] || {}), S.doc.sentences.length, r.childElementCount].join('|') : '';
+    if (key !== synKey) { synKey = key; LVInsight.decorate(r, on ? S.doc : null, on ? S.syn : null, on && colorsOn() ? synTint : null); }
+    const pk = parActive() && S.doc ? [parLevel(), layersName(), std(), JSON.stringify(S.cats), S.doc.sentences.length, S.doc.sentences.filter(s => s.px).length, r.childElementCount].join('|') : '';
+    if (pk !== parKey) { parKey = pk; LVInsight.paintPar(r, pk ? S.doc : null, pk ? parLevel() : null, parTint); }
     paintAttnCur();
   }
   const firstPid = () => S.doc ? S.doc.paragraphs.findIndex(p => !p.fig && !p.heading && p.sids.length) : null;
@@ -545,15 +605,27 @@ LV_FILE('frontend/app.js', function () {
     if (!on || whole) return;
     const w = hover || (S.cur.sid && S.cur.wi != null ? { sid: S.cur.sid, wi: S.cur.wi } : null); if (!w || w.wi == null) return;
     const se = r.querySelector(`.s[data-sid="${w.sid}"]`), s = sentById(w.sid);
-    if (se && s) LVInsight.paintAttn(se, s, w.wi, catList() ? synTint : null);
+    if (se && s) LVInsight.paintAttn(se, s, w.wi, colorsOn() ? synTint : null);
   }
-  // 병렬 구조 is a part of 문장성분: switched on from 품사 or 보기 없음 it shows 문장성분 at the size last used
+  // 병렬 구조 is a part of 문장성분: switched on from 품사 or 보기 없음 it shows 문장성분 with what was last on in it
   function setPar(on) {
     S.par = !!on;
     if (S.par) { S.synCard = 'coord'; store.set('syn', 'coord'); }
-    if (S.par && !SC.includes(S.color)) return setColor(S.lastSc);
+    if (S.par && S.color !== 'role') return setColor('role');
     applyView(); renderPane();
   }
+  // 성분 · 구 · 절, any of them together (one stays on: to show none, 보기 없음); the lines are part of the text, so
+  // turning 구 or 절 on or off draws the text again where the reader is
+  function setLayer(m, on) {
+    if (!SC.includes(m)) return;
+    const next = Object.assign({}, S.sc, { [m]: !!on });
+    if (!SC.some(x => next[x])) { toast('성분 · 구 · 절 가운데 하나는 켜 두어야 합니다. 색과 선을 모두 없애려면 ‘보기 없음’을 고르세요.', 3600); return renderPop(); }
+    const lines = next.phrase !== S.sc.phrase || next.clause !== S.sc.clause;
+    S.sc = next; store.set('sc', next);
+    if (S.color !== 'role') return setColor('role');
+    if (lines && S.doc) relayout(); else { applyView(); renderPane(); }
+  }
+  function relayout() { const a = readAnchor(); renderReader(); keepAnchor(a); renderPane(); }
   function setSyn(v) {
     if (v === 'coord') return setPar(true);   // the pane's 병렬 tab
     if (v !== 'off' && !LVInsight.LAYERS.some(x => x[0] === v)) return;
@@ -563,7 +635,7 @@ LV_FILE('frontend/app.js', function () {
     applyView(); renderPane();
   }
   function synTip() {
-    const c = catList() ? COLOR_KO[S.color] : '';
+    const c = colorsOn() ? colorName() : '';
     return ({
       phrase: c ? `구(NP·VP·PP…)를 핵심어의 ${c} 색 상자로, 절을 바깥 틀로 보여 줍니다` : '구(NP·VP·PP…)를 괄호 상자로, 절을 바깥 틀로 보여 줍니다',
       tree: c ? `성분(주어·서술어…)을 ${c} 색 밑줄과 이름으로, 안긴 절을 안쪽 틀로 보여 줍니다` : '성분(주어·서술어…)을 밑줄과 이름으로, 안긴 절을 안쪽 틀로 보여 줍니다',
@@ -574,12 +646,17 @@ LV_FILE('frontend/app.js', function () {
      (구문, 정밀분석) — every other setting lives in its own toolbar menu. With nothing to show it is not drawn at all. */
   const SYN_SHORT = { coord: '병렬', phrase: '구 구조', tree: '성분 계층', attn: '어텐션' };
   const anyFxOn = () => S.fx.hl || S.fx.fg || S.fx.size || S.fx.font || S.fx.em;
+  // the name of what the words are coloured by: 품사, or 성분 under 문장성분
+  const colorName = () => S.color === 'role' ? '성분' : COLOR_KO[S.color];
+  const isLine = mode => mode === 'phrase' || mode === 'clause';
+  // a chip looks like its category in the text: coloured (품사 · 성분), or plain with its line (구 · 절)
+  const chipStyle = (mode, c, st) => isLine(mode) ? 'background:var(--paper);color:var(--ink)' : chipLook(c, st);
   // 전체 first: from 전체 a tap on one category shows that one alone, more taps add or take away (catPick)
-  function catChips(par) {
-    const list = catList(), all = list.every(c => catState(S.color, c.k).on);
-    return `<button class="lg lg-all" data-lg="all" aria-pressed="${all}" data-tip="모든 범주를 칠합니다">전체</button>` + list.map(c => {
-      const st = catState(S.color, c.k), pick = st.on && !all;
-      return `<button class="lg${st.on ? '' : ' off'}${pick ? ' pick' : ''}" data-cat="${c.k}" aria-pressed="${pick}" data-tip="${esc(c.d)}${par[c.k] ? ` · 병렬 ${par[c.k]}곳` : ''}" style="${chipLook(c, st)}">${c.n}${S.fx.size && st.size !== 100 ? `<em>${st.size}%</em>` : ''}${par[c.k] ? `<em class="par">‖${par[c.k]}</em>` : ''}</button>`;
+  function catChips(mode, par) {
+    const list = catList(mode), all = list.every(c => catState(mode, c.k).on);
+    return `<button class="lg lg-all" data-m="${mode}" data-lg="all" aria-pressed="${all}" data-tip="모든 범주를 ${isLine(mode) ? '그립니다' : '칠합니다'}">전체</button>` + list.map(c => {
+      const st = catState(mode, c.k), pick = st.on && !all;
+      return `<button class="lg${st.on ? '' : ' off'}${pick ? ' pick' : ''}${isLine(mode) ? ' ln' : ''}" data-m="${mode}" data-cat="${c.k}" aria-pressed="${pick}" data-tip="${esc(catTip(mode, c))}${par[c.k] ? ` · 병렬 ${par[c.k]}곳` : ''}" style="${chipStyle(mode, c, st)}">${lineSample(mode, c)}${c.n}${!isLine(mode) && S.fx.size && st.size !== 100 ? `<em>${st.size}%</em>` : ''}${par[c.k] ? `<em class="par">‖${par[c.k]}</em>` : ''}</button>`;
     }).join('');
   }
   function catPick(mode, k) {
@@ -591,16 +668,21 @@ LV_FILE('frontend/app.js', function () {
     renderBar();
     const L = $('#legend');
     let h = S.ui.tools ? '' : '<button class="act" data-lg="showTools" title="읽기 도구 막대 펼치기 ( \\ )">▾ 읽기 도구</button>';
-    // only the categories that are on, each drawn exactly as it looks in the text; switching them is in the 보기 menu
+    // only the categories that are on, each drawn exactly as it looks in the text; switching them is in the 보기 menu.
+    // 문장성분: one group for each of 성분 · 구 · 절 that is on
     if (catList()) {
-      const par = parallelCounts(), on = catList().filter(c => catState(S.color, c.k).on), hid = catList().length - on.length;
-      h += `<button class="lg-h" id="lgColor" data-open="color" title="${COLOR_KO[S.color]}의 범주 — 켜고 끄기는 보기 메뉴">${COLOR_KO[S.color]}<i>›</i></button>`
-        + on.map(c => `<span class="lg key" data-cat="${c.k}" data-tip="${esc(c.d)}" style="${chipLook(c, catState(S.color, c.k))}">${c.n}${par[c.k] ? `<em class="par" title="병렬 ${par[c.k]}곳">‖${par[c.k]}</em>` : ''}</span>`).join('')
-        + (hid ? `<button class="lg-more" data-open="color" title="꺼 둔 범주 ${hid}개 — 보기 메뉴에서 켜기">${on.length ? '+' + hid + ' 꺼 둠' : '모든 범주를 꺼 두었습니다 — 켜기'}</button>` : '');
-      if (on.length && !anyFxOn()) h += '<button class="lg-hint" id="lgFx" data-open="fx">표시가 모두 꺼져 있어 색이 보이지 않습니다 — 표시 메뉴에서 켜기</button>';
+      const P = parallelCounts();
+      (S.color === 'role' ? SC.filter(m => S.sc[m]) : [S.color]).forEach((mode, gi) => {
+        const par = (S.color === 'role' ? P[mode] : P.role) || {}, list = catList(mode), on = list.filter(c => catState(mode, c.k).on), hid = list.length - on.length;
+        const name = mode === 'pos' ? COLOR_KO.pos : SC_KO[mode];
+        h += `<button class="lg-h${gi ? ' lg-h3' : ''}"${gi ? '' : ' id="lgColor"'} data-open="color" title="${name}의 범주 — 켜고 끄기는 보기 메뉴">${name}<i>›</i></button>`
+          + on.map(c => `<span class="lg key${isLine(mode) ? ' ln' : ''}" data-m="${mode}" data-cat="${c.k}" data-tip="${esc(catTip(mode, c))}" style="${chipStyle(mode, c, catState(mode, c.k))}">${lineSample(mode, c)}${c.n}${par[c.k] ? `<em class="par" title="병렬 ${par[c.k]}곳">‖${par[c.k]}</em>` : ''}</span>`).join('')
+          + (hid ? `<button class="lg-more" data-open="color" title="꺼 둔 ${name} 범주 ${hid}개 — 보기 메뉴에서 켜기">${on.length ? '+' + hid + ' 꺼 둠' : '모두 꺼 둠 — 켜기'}</button>` : '');
+        if (!isLine(mode) && on.length && !anyFxOn()) h += '<button class="lg-hint" id="lgFx" data-open="fx">표시가 모두 꺼져 있어 색이 보이지 않습니다 — 표시 메뉴에서 켜기</button>';
+      });
     }
     if (S.sim) { const u = simUnit(); h += `<button class="lg-h" data-open="unit" title="분석 메뉴 — 의미 유사도">의미 유사도<i>›</i></button><span class="lg-t">${(u === '문단' ? S.cur.pid != null : S.cur.sid) ? `고른 ${u}과 뜻이 가까운 ${u}일수록 진하게` : `${u}을 하나 고르면 뜻이 가까운 ${u}이 칠해집니다`}</span>`; }
-    if (parActive()) h += `<span class="lg-t syn-tip"><b>병렬</b> 나란히 이어진 ${SC_KO[S.color]} 앞의 ①② — 번호 색은 그 범주의 글자색</span>`;
+    if (parActive()) h += `<span class="lg-t syn-tip"><b>병렬</b> 나란히 이어진 말 앞의 ①② — 번호 색은 ${S.sc.role ? '그 성분의 글자색' : '구의 색'}${S.sc.clause ? ', 절은 절의 색' : ''}</span>`;
     if (synActive()) h += `<span class="lg-t syn-tip"><b>${SYN_SHORT[S.syn]}</b> ${synTip()}</span>`;
     L.innerHTML = h; L.hidden = !h;
     pxInfo();
@@ -612,7 +694,7 @@ LV_FILE('frontend/app.js', function () {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.open) return openPop(b.dataset.open, b);
     if (b.dataset.syn) return setSyn(b.dataset.syn);
-    const mode = S.color, box = e.currentTarget && e.currentTarget.querySelector ? e.currentTarget : $('#legend');
+    const mode = b.dataset.m || S.color, box = e.currentTarget && e.currentTarget.querySelector ? e.currentTarget : $('#legend');
     if (!catList(mode) && !b.dataset.lg) return;
     if (b.dataset.em) {
       const st = catState(mode, b.dataset.cat); st[b.dataset.em] = !st[b.dataset.em]; if (!st.on) st.on = true; fxOn('em');
@@ -635,7 +717,8 @@ LV_FILE('frontend/app.js', function () {
       default: return;
     }
     store.set('cats', S.cats); buildCatStyle(); paintSyntax(); renderLegend();
-    const again = b.dataset.em ? box.querySelector(`[data-em="${b.dataset.em}"][data-cat="${b.dataset.cat}"]`) : b.dataset.cat ? box.querySelector(`[data-cat="${b.dataset.cat}"]${b.dataset.sz ? `[data-sz="${b.dataset.sz}"]` : '.lg'}`) : box.querySelector(`[data-lg="${b.dataset.lg}"]`);
+    const dm = b.dataset.m ? `[data-m="${b.dataset.m}"]` : '';
+    const again = b.dataset.em ? box.querySelector(`[data-em="${b.dataset.em}"][data-cat="${b.dataset.cat}"]`) : b.dataset.cat ? box.querySelector(`[data-cat="${b.dataset.cat}"]${dm}${b.dataset.sz ? `[data-sz="${b.dataset.sz}"]` : '.lg'}`) : box.querySelector(`[data-lg="${b.dataset.lg}"]${dm}`);
     again && again.focus();
   }
 
@@ -646,7 +729,7 @@ LV_FILE('frontend/app.js', function () {
      open in a pop-up of their own from there (‹ 보기 goes back). The colour key and the analysis panel open the same menus. */
   const UNITS = ['doc', 'para', 'sent', 'clause', 'phrase', 'word', 'morph'];
   const UNIT_INFO = { doc: '문단끼리의 흐름', para: '문장끼리의 연결', sent: '절과 구로 짠 짜임', clause: '절 안의 구', phrase: '구 안의 단어', word: '형태소 · 기본형 · 뜻', morph: '형태소마다 하는 일' };
-  const CORE = ['noun', 'verb', 'subject', 'predicate', 'NP', 'VP', 'main'], CORE_KO = { pos: '명사·동사만', role: '주어·서술어만', phrase: '명사구·동사구만', clause: '주절만' };
+  const CORE = ['noun', 'verb', 'subject', 'predicate', 'NP', 'VP'], CORE_KO = { pos: '명사·동사만', role: '주어·서술어만', phrase: '명사구·동사구만' };
   const SEG_TIP = { role: '주어·서술어처럼 문장에서 맡은 일로 나눕니다', phrase: '두 단어 이상이 모여 한 품사처럼 쓰이는 덩어리로 나눕니다', clause: '주어와 서술어를 갖춘 덩어리로 나눕니다', ko: '학교 문법: 9품사 · 7문장성분', en: '영문법: 8품사 · 문장의 5요소(S·V·O·C·M)' };
   Object.assign(SEG_TIP, { tall: '쪽을 원래 폭으로, 세로로 길게 — 세로로 긴 화면(세워 든 휴대폰 · 태블릿)에 맞춥니다', wide: '한 쪽을 화면 폭만큼 넓혀 다시 배치 — 가로로 긴 화면(모니터 · 눕힌 태블릿 · 휴대폰)에 맞춥니다' });
   const FIT_INFO = { tall: '세로 화면: 쪽 폭은 그대로 두고 화면 높이를 다 써서 보여 줍니다.', wide: '가로 화면: 한 쪽을 화면 폭에 맞추어 넓히고, 글 · 그림 · 표를 그 폭에 다시 배치합니다. 넓은 표도 더 넓게 보입니다.' };
@@ -654,13 +737,20 @@ LV_FILE('frontend/app.js', function () {
   // 의미 유사도 follows the unit: 글 · 문단 compare paragraphs, every smaller unit compares sentences
   const simUnit = () => S.unit === 'doc' || S.unit === 'para' ? '문단' : '문장';
   const FX_INFO = [['hl', '하이라이트', '단어 뒤에 배경색'], ['fg', '글자색', '글자 자체에 색'], ['size', '글자 크기', '범주마다 크게 · 작게'], ['font', '글씨체', '범주마다 명조 · 고딕 · 손글씨 …'], ['em', '강조', '범주마다 굵게 · 밑줄 · 기울임']];
-  const PAR_INFO = { role: '같은 성분으로 나란히 이어진 말 앞에 ①② — 주어 ①②, 목적어 ①②', phrase: '나란히 이어진 구 앞에 ①② — 명사구 ①②, 동사구 ①②', clause: '대등하게 이어진 절 앞에 ①② — 대등절 ①, 주절 ②' };
+  // what 병렬 numbers, by what is on under 문장성분
+  const parInfo = () => `나란히 이어진 ${[S.sc.role && '같은 성분', S.sc.phrase && '구', S.sc.clause && '대등한 절'].filter(Boolean).join(' · ')} 앞에 ①② — ${[S.sc.role && '목적어 ①②', S.sc.phrase && '명사구 ①②', S.sc.clause && '대등절 ① 주절 ②'].filter(Boolean).join(', ')}`;
+  // the three things 문장성분 shows, each with a picture of how it looks: colours, a line under, a line over
+  const LAYER_ROW = {
+    role: ['<i class="xs xs-r" aria-hidden="true"></i>성분', '주어 · 서술어 · 목적어 … 색으로 칠합니다. 아래 표시(하이라이트 · 글자색 …)가 적용됩니다'],
+    phrase: ['<i class="xs xs-p" style="--pat:var(--xp-NP)" aria-hidden="true"></i>구', '명사구 · 동사구 … 글 아래 선으로. 선 끝의 꺾임이 구의 처음과 끝, 큰 구일수록 아래에'],
+    clause: ['<i class="xs xs-c" data-dir="r" style="--pat:var(--xk-main)" aria-hidden="true"></i>절', '주절 · 관형절 … 글 위 선으로. 화살표는 꾸미거나 기대는 쪽, 큰 절일수록 위에'],
+  };
   /* 겹쳐 보기 hangs in the 분석 menu under what it draws: 성분 계층 under 문장 (the 성분 a sentence is built of), 구 구조 under
      구, 어텐션 beside 의미 유사도 (both show how one item stands to the others). One at a time; each borrows the colours of the
      chosen 보기, and none needs that unit to be chosen. */
   const LAY_AT = { sent: 'tree', phrase: 'phrase' };
   const layInfo = k => ({ tree: '성분(주어 · 서술어 …)에 밑줄과 이름, 안긴 절은 안쪽 틀', phrase: '구(명사구 · 동사구 …)는 상자, 절은 바깥 틀',
-    attn: S.unit === 'doc' ? '문단이 되돌아보는 문단일수록 진하게' : S.unit === 'para' ? '문장이 되돌아보는 문장일수록 진하게' : '단어가 주의를 두는 단어일수록 진하게' })[k] + (catList() ? ` · ${COLOR_KO[S.color]} 색으로` : '');
+    attn: S.unit === 'doc' ? '문단이 되돌아보는 문단일수록 진하게' : S.unit === 'para' ? '문장이 되돌아보는 문장일수록 진하게' : '단어가 주의를 두는 단어일수록 진하게' })[k] + (colorsOn() ? ` · ${colorName()} 색으로` : '');
   const layRow = k => `<div class="psub" role="group" aria-label="겹쳐 보기 — ${SYN_SHORT[k]}">${toggle(`data-lay="${k}"`, S.syn === k, `${SYN_SHORT[k]}<em class="lay-t">겹쳐 보기</em>`, layInfo(k))}</div>`;
   const FULL_IC = '<svg class="full-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 6V1.75H6M10 1.75h4.25V6M14.25 10v4.25H10M6 14.25H1.75V10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const radio = (attr, v, on, name, desc, key) => `<button class="pr" role="menuitemradio" ${attr}="${v}" aria-checked="${on}"><i class="pr-c" aria-hidden="true"></i><span class="pr-t"><b>${name}</b>${desc ? `<small>${desc}</small>` : ''}</span>${key ? `<kbd>${key}</kbd>` : ''}</button>`;
@@ -698,19 +788,26 @@ LV_FILE('frontend/app.js', function () {
       <h4>분석 방식</h4><div class="pl">${toggle('data-pa="precise"', PX.on, '정밀분석', `${esc(T('ai'))}가 화면에 보이는 문장부터 품사·성분을 다시 확인해 본문에 적용합니다. 끄면 자체 분석(규칙 기반 추정)`, '', false, 'tgPrecise')}<p class="pop-n px-info"></p></div>
       <div class="pop-f"><button data-pa="panel" data-tab="analysis">분석 패널에서 자세히 보기<kbd>]</kbd></button></div>`;
     if (k === 'color') {
-      const sc = SC.includes(S.color), lg = std();
-      let h = `<h4 id="popTitle">무엇으로 색을 나눌까 <span>C</span></h4><div class="pl" role="menu">${radio('data-color', 'none', S.color === 'none', '보기 없음', '색 없이 원문 그대로')}${radio('data-color', 'pos', S.color === 'pos', '품사', lg === 'ko' ? '명사 · 동사 · 조사 … 학교 문법의 아홉 갈래' : '명사 · 동사 · 전치사 … 영문법의 여덟 갈래와 한정사 · 조동사 · 수사')}${radio('data-color', S.lastSc, sc, '문장성분', '성분 · 구 · 절과 그 병렬 구조 — 문장을 짜는 단위')}</div>`;
-      // what belongs to 문장성분 hangs under it: the size it is read at, and 병렬 구조 read at that same size
-      if (sc) { const n = S.par ? parTotal() : 0; h += `<div class="psub" role="group" aria-label="문장성분 세부">${seg('data-color', SC.map(m => [m, SC_KO[m]]), S.color, '단위')}${toggle('data-pa="par"', S.par, '병렬 구조', PAR_INFO[S.color] + (S.par ? ` — 이 글에 ${n ? n + '곳' : '없음'}` : ''), 'W', false, 'tgPar')}</div>`; }
-      if (catList()) h += `<div class="pseg-w">${seg('data-std', [['ko', '한국어'], ['en', '영어']], lg, '문법 기준', S.std ? '' : '글에 맞춤')}</div>`
-        + `<h4>${STD_KO[lg]} ${COLOR_KO[S.color]}의 범주 <span>하나를 누르면 그것만 · 더 누르면 함께</span></h4><div class="pchips">${catChips(parallelCounts())}</div><div class="pacts"><button data-lg="core">${CORE_KO[S.color]}</button></div>`
-        + `<p class="pop-n">범주에 마우스를 올리면 뜻을 보여 줍니다. ${lg === 'ko' ? '영어' : '한국어'} 문장은 가장 가까운 ${STD_KO[lg]} 범주로 칠합니다.</p>`
-        + `<h4>표시 <span>범주를 어떻게 드러낼까 · 여럿을 함께</span></h4>${fxTiles()}`;
-      return h + `<div class="pop-f">${catList() ? '<button data-open="fx">범주마다 색 · 크기 · 글씨체 · 강조 바꾸기</button>' : ''}<button data-open="unit">성분 계층 · 구 구조 · 어텐션 겹쳐 보기 — 분석 메뉴</button></div>`;
+      const sc = S.color === 'role', lg = std();
+      let h = `<h4 id="popTitle">무엇으로 색을 나눌까 <span>C</span></h4><div class="pl" role="menu">${radio('data-color', 'none', S.color === 'none', '보기 없음', '색 없이 원문 그대로')}${radio('data-color', 'pos', S.color === 'pos', '품사', lg === 'ko' ? '명사 · 동사 · 조사 … 학교 문법의 아홉 갈래' : '명사 · 동사 · 전치사 … 영문법의 여덟 갈래와 한정사 · 조동사 · 수사')}${radio('data-color', 'role', sc, '문장성분', '성분 · 구 · 절과 그 병렬 구조 — 문장을 짜는 단위')}</div>`;
+      // what belongs to 문장성분 hangs under it: 성분 · 구 · 절, any of them together, and 병렬 구조 over what is on
+      if (sc) { const n = S.par ? parTotal() : 0; h += `<div class="psub" role="group" aria-label="문장성분 — 함께 볼 것">${SC.map(m => toggle(`data-sc="${m}"`, S.sc[m], LAYER_ROW[m][0], LAYER_ROW[m][1])).join('')}${toggle('data-pa="par"', S.par, '병렬 구조', parInfo() + (S.par ? ` — 이 글에 ${n ? n + '곳' : '없음'}` : ''), 'W', false, 'tgPar')}</div>`; }
+      if (catList()) {
+        const P = parallelCounts();
+        h += `<div class="pseg-w">${seg('data-std', [['ko', '한국어'], ['en', '영어']], lg, '문법 기준', S.std ? '' : '글에 맞춤')}</div>`;
+        (sc ? SC.filter(m => S.sc[m]) : ['pos']).forEach((m, i) => {
+          h += `<h4>${STD_KO[lg]} ${m === 'pos' ? '품사' : SC_KO[m]}의 범주${i ? '' : ' <span>하나를 누르면 그것만 · 더 누르면 함께</span>'}</h4><div class="pchips">${catChips(m, (sc ? P[m] : P.role) || {})}</div>`
+            + (CORE_KO[m] ? `<div class="pacts"><button data-m="${m}" data-lg="core">${CORE_KO[m]}</button></div>` : '');
+        });
+        h += `<p class="pop-n">범주에 마우스를 올리면 뜻을 보여 줍니다. ${lg === 'ko' ? '영어' : '한국어'} 문장은 가장 가까운 ${STD_KO[lg]} 범주로 ${sc && !S.sc.role ? '그립니다' : '칠합니다'}.</p>`;
+        h += colorsOn() ? `<h4>표시 <span>${colorName()}을 어떻게 드러낼까 · 여럿을 함께</span></h4>${fxTiles()}`
+          : `<p class="pop-n">표시(하이라이트 · 글자색 · 크기 …)는 품사와 성분의 색에 쓰입니다. 구 · 절은 선의 모양으로 구분합니다.</p>`;
+      }
+      return h + `<div class="pop-f">${colorsOn() ? `<button data-open="fx">${colorName()}마다 색 · 크기 · 글씨체 · 강조 바꾸기</button>` : ''}<button data-open="unit">성분 계층 · 구 구조 · 어텐션 겹쳐 보기 — 분석 메뉴</button></div>`;
     }
     if (k === 'fx') {
-      const h = `<div class="pop-hd"><button class="pop-back" data-open="color" title="보기 메뉴로 돌아가기">‹ 보기</button><h4 id="popTitle">표시 — ${catList() ? COLOR_KO[S.color] + ' ' : ''}범주를 어떻게 드러낼까</h4></div>`;
-      if (!catList()) return h + `<p class="pop-n">표시는 보기에서 고른 품사 · 문장성분의 색을 드러내는 방법입니다. <button class="pop-l" data-color="pos">품사로 보기</button> · <button class="pop-l" data-color="${S.lastSc}">문장성분으로 보기</button></p>`;
+      const h = `<div class="pop-hd"><button class="pop-back" data-open="color" title="보기 메뉴로 돌아가기">‹ 보기</button><h4 id="popTitle">표시 — ${colorsOn() ? colorName() + ' ' : ''}범주를 어떻게 드러낼까</h4></div>`;
+      if (!colorsOn()) return h + `<p class="pop-n">표시는 보기에서 고른 품사 · 성분의 색을 드러내는 방법입니다. 구 · 절은 선의 모양으로 그립니다. <button class="pop-l" data-color="pos">품사로 보기</button> · <button class="pop-l" ${S.color === 'role' ? 'data-sc="role"' : 'data-color="role"'}>성분 켜기</button></p>`;
       return h + fxTiles() + `<h4>범주마다 다르게 <span>흐린 칸도 바꾸면 그 표시가 켜집니다</span></h4>${tuneRows()}`;
     }
     if (k === 'read') {
@@ -778,6 +875,7 @@ LV_FILE('frontend/app.js', function () {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     if (b.dataset.unit) return setUnit(b.dataset.unit);
     if (b.dataset.color) return setColor(b.dataset.color);
+    if (b.dataset.sc) return S.color === 'role' ? setLayer(b.dataset.sc, !S.sc[b.dataset.sc]) : (S.sc[b.dataset.sc] ? setColor('role') : setLayer(b.dataset.sc, true));
     if (b.dataset.std) return setStd(b.dataset.std);
     if (b.dataset.syn) return setSyn(b.dataset.syn);
     if (b.dataset.lay) return setSyn(S.syn === b.dataset.lay ? "off" : b.dataset.lay);
@@ -803,7 +901,12 @@ LV_FILE('frontend/app.js', function () {
   }
   // one function per choice, shared by the toolbar, its menus, the panel's header and the keyboard
   function setUnit(u) { if (!UNITS.includes(u)) return; S.unit = u; store.set('unit', u); applyView(); markCur(); paintVec(); renderPane(); }
-  function setColor(c) { if (!COLOR_KO[c]) return; S.color = c; if (SC.includes(c)) S.lastSc = c; store.set('color', c); applyView(); renderPane(); }
+  function setColor(c) {
+    if (!COLOR_KO[c]) return;
+    const lines = x => x === 'role' && (S.sc.phrase || S.sc.clause), redraw = lines(S.color) !== lines(c);
+    S.color = c; store.set('color', c);
+    if (redraw && S.doc) relayout(); else { applyView(); renderPane(); }
+  }
   // the grammar the colours follow; the marks in the text stay, only the colour rules change
   function setStd(v) {
     if (!STD_KO[v]) return;
@@ -993,7 +1096,7 @@ LV_FILE('frontend/app.js', function () {
       <div class="ctx-u"><button class="ctx-s" data-do="unitStep" data-u="${up || ''}"${up ? ` title="한 단계 크게 — ${UNIT_KO[up]} (${i})"` : ' disabled'} aria-label="한 단계 크게">‹ ${up ? UNIT_KO[up] : ''}</button>
         <button class="ctx-t" id="ctxUnit" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 단위 · 분석 방식">${UNIT_KO[S.unit]} 분석${chev}</button>
         <button class="ctx-s" data-do="unitStep" data-u="${dn || ''}"${dn ? ` title="한 단계 작게 — ${UNIT_KO[dn]} (${i + 2})"` : ' disabled'} aria-label="한 단계 작게">${dn ? UNIT_KO[dn] : ''} ›</button></div>
-      <div class="ctx-c"><button class="ctx-chip" id="ctxColor" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴">${S.color === 'none' ? '보기 없음' : '보기 · ' + COLOR_KO[S.color] + ' · ' + STD_KO[std()]}</button>${parActive() ? `<button class="ctx-chip on" id="ctxPar" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴 — 문장성분의 병렬 구조">병렬 · ${SC_KO[S.color]}</button>` : ''}${synActive() ? `<button class="ctx-chip on" id="ctxSyn" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴 — 구문 겹쳐 보기">구문 · ${SYN_SHORT[S.syn]}</button>` : ''}${PX.on ? '<button class="ctx-chip px" id="ctxPx" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 정밀분석">정밀분석</button>' : ''}${S.sim ? '<button class="ctx-chip px" id="ctxSim" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 의미 유사도">의미 유사도</button>' : ''}</div></div>`;
+      <div class="ctx-c"><button class="ctx-chip" id="ctxColor" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴">${S.color === 'none' ? '보기 없음' : '보기 · ' + COLOR_KO[S.color] + (S.color === 'role' ? ' ' + layersName() : '') + ' · ' + STD_KO[std()]}</button>${parActive() ? `<button class="ctx-chip on" id="ctxPar" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴 — 문장성분의 병렬 구조">병렬</button>` : ''}${synActive() ? `<button class="ctx-chip on" id="ctxSyn" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴 — 구문 겹쳐 보기">구문 · ${SYN_SHORT[S.syn]}</button>` : ''}${PX.on ? '<button class="ctx-chip px" id="ctxPx" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 정밀분석">정밀분석</button>' : ''}${S.sim ? '<button class="ctx-chip px" id="ctxSim" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 의미 유사도">의미 유사도</button>' : ''}</div></div>`;
   }
 
   function paneAnalysis() {
@@ -1003,7 +1106,7 @@ LV_FILE('frontend/app.js', function () {
     // the unit chosen on the toolbar decides what this pane reads: 글 → 문단들, 문단 → 문장들, 문장 → 절·구, … 단어 → 형태소
     const X = { unit: S.unit, doc: S.doc, s, cur: whole && S.cur.pid == null ? Object.assign({}, S.cur, { pid: S.doc.paragraphs.findIndex(p => !p.fig && !p.heading && p.sids.length) }) : S.cur, syn: S.syn,
       stats: S.unit === 'doc' ? LVEngine.stats(S.doc) : null, sentById, similarity: LVEngine.similarity, posName, dictOf };
-    Object.assign(X, { synCard: S.synCard, parLevel: SC.includes(S.color) ? S.color : 'role', parTint: parActive() ? parTint : null, color: S.color, tint: catList() ? synTint : null, colorName: catList() ? COLOR_KO[S.color] : '' });
+    Object.assign(X, { synCard: S.synCard, parLevel: parLevel(), parTint: parActive() ? parTint : null, color: S.color, tint: colorsOn() ? synTint : null, colorName: colorsOn() ? colorName() : '' });
     const unitAttn = whole && synActive() && S.syn === 'attn';   // 글 · 문단: attention between paragraphs / sentences
     X.attnQ = S.unit === 'doc' ? S.cur.pid : S.cur.sid;
     let h = ctxHead() + (whole ? LVInsight.pane(X) + (unitAttn ? LVInsight.syntaxCard(X) : '') : '');
@@ -1936,7 +2039,7 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
       if (s.words[i]) select(s.id, i);
     }
     else if (k === 'escape') { S.cur = { sid: null, wi: null, pid: null }; markCur(); paintVec(); renderLegend(); renderPane(); }
-    else if (k === 'c') { const cs = ['none', 'pos', ...SC]; setColor(cs[(cs.indexOf(S.color) + 1) % cs.length]); }
+    else if (k === 'c') { const cs = ['none', 'pos', 'role']; setColor(cs[(cs.indexOf(S.color) + 1) % cs.length]); }
     else if (k === 'm') toggleSim();
     else if (k === 'w') setPar(!S.par);
     else if (k === 'y') { const o = ['off', ...LVInsight.LAYERS.map(x => x[0])]; setSyn(o[(o.indexOf(S.syn) + 1) % o.length]); }

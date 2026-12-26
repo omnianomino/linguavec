@@ -446,23 +446,35 @@ LV_FILE('gas/web.js', function (G) {
      there only to be read — CSS comments in the style sheet, and in every script the lines that are a note and nothing
      else. A line inside a `…` string is text, not a note, so it is kept (the backticks before it are counted); the page's
      markup (page.js) is one such string and is left whole. Nothing else changes. (2026-12-20: the reader, the engine and
-     the page view alone no longer left room once the 분석 · 보기 · 표시 panel came.) */
-  function lean(n, t) {
+     the page view alone no longer left room once the 분석 · 보기 · 표시 panel came.) Since 2026-12-26 a script line outside
+     such a string also loses its indent and a note after its code ("x = 1;   // why"), unless a quote is still open before
+     the note or the line has a backtick; if a script no longer reads as code after that, it is kept as before. */
+  function lean(n, t, deep = true) {
     if (n === 'frontend/style.js') return t.replace(/\/\*[\s\S]*?\*\//g, '');
     if (n === 'frontend/page.js') return t;
     const out = []; let note = false, tick = 0;
     for (const l of t.split('\n')) {
       const s = l.trim();
       if (note) { if (s.endsWith('*/')) note = false; else if (s.includes('*/')) return t; continue; }   // (code after a note: keep all)
+      let x = l;
       if (tick % 2 === 0) {
         if (s.startsWith('//')) continue;
         if (s.startsWith('/*') && !s.includes('*/', 2)) { note = true; continue; }
         if (s.startsWith('/*') && s.endsWith('*/') && s.indexOf('*/', 2) === s.length - 2) continue;
+        if (deep) { x = l.replace(/^\s+/, ''); if (!x.includes('`')) x = tailNote(x); }
       }
       tick += (l.replace(/\\`/g, '').match(/`/g) || []).length;
-      out.push(l);
+      out.push(x);
     }
-    return note ? t : out.join('\n');
+    if (note) return t;
+    const r = out.join('\n');
+    if (deep) try { new Function('return ' + r); } catch (e) { if (e instanceof SyntaxError) return lean(n, t, false); }
+    return r;
+  }
+  function tailNote(x) {
+    const m = /\s\/\/\s/.exec(x); if (!m) return x;
+    const pre = x.slice(0, m.index), q = pre.replace(/\\./g, '');
+    return (q.match(/'/g) || []).length % 2 || (q.match(/"/g) || []).length % 2 ? x : pre.replace(/\s+$/, '');
   }
   async function renewCopy() {
     if (!BOOT.owner) return null;
