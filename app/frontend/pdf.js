@@ -24,7 +24,7 @@ LV_FILE('frontend/pdf.js', function (G) {
   /* ---------- markdown lines → blocks ---------- */
   function parse(md) {
     const out = [], lines = md.split('\n');
-    const clean = s => s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+    const clean = s => s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/\x60([^\x60]+)\x60/g, '$1');
     let table = null;
     for (const raw of lines) {
       const l = raw.replace(/\s+$/, '');

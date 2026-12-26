@@ -372,6 +372,56 @@ LV_FILE('frontend/insight.js', function (G) {
     }
   }
 
+  /* ---------- 구문 트리 선 (보기, L): the height in the 구문 트리 as one thin line under each sentence ----------
+     Each word is underlined in the colour of the height of the smallest node of the tree that holds it (PL, as the 병렬
+     marks: 1 right under the sentence, red, down to 5 and lower, violet; a word only the sentence itself holds, grey).
+     Where the height changes from one word to the next the colour passes over in a gradient, from the middle of the one
+     word over the space to the middle of the next (user, 2026-12-26). The spaces carry the line too (.tlsp), so it runs
+     unbroken through a sentence; a punctuation mark takes the colour between its neighbours. A line, not a highlight:
+     the colours of the 보기 underneath stay as they are (style.js draws it as a background below the letters). */
+  function wordDepth(s, X) {
+    return cached(s, 'wd' + (X.std || ''), () => {
+      const { R } = stree(s, X), d = s.words.map(() => 0);
+      const walk = (n, h) => { for (let k = n.a; k < n.b; k++) d[k] = h; n.kids.forEach(c => walk(c, h + 1)); };
+      R.kids.forEach(c => walk(c, 1));
+      return d;
+    });
+  }
+  function paintTreeLine(root, doc, X) {
+    root.querySelectorAll('.tlsp').forEach(g => g.replaceWith(...g.childNodes));
+    root.querySelectorAll('.w[data-tl]').forEach(e => { e.style.removeProperty('--tl'); e.removeAttribute('data-tl'); e.removeAttribute('data-tlh'); });
+    if (!doc || !X) return;
+    const byId = {}; doc.sentences.forEach(s => byId[s.id] = s);
+    const mid = (a, b) => a === b ? a : `color-mix(in oklab, ${a}, ${b})`, solid = c => `linear-gradient(${c},${c})`;
+    const F = NodeFilter, pick = n => n.nodeType === 1 ? (n.matches('.w[data-i]') ? F.FILTER_ACCEPT : F.FILTER_SKIP) : (!n.data.trim() && !n.parentElement.closest('.w') ? F.FILTER_ACCEPT : F.FILTER_REJECT);
+    root.querySelectorAll('.s[data-sid]').forEach(se => {
+      const s = byId[se.dataset.sid]; if (!s) return;
+      const D = wordDepth(s, X), col = k => D[k] ? PL(D[k]) : 'color-mix(in srgb, var(--mute) 40%, #0000)';
+      // the words in their order and the spaces between them (never the text inside a word)
+      const seq = [], tw = document.createTreeWalker(se, F.SHOW_ELEMENT | F.SHOW_TEXT, { acceptNode: pick });
+      for (let n; (n = tw.nextNode());) seq.push(n);
+      const real = seq.map(n => n.nodeType === 1 && s.words[+n.dataset.i] && !PUNCT(s.words[+n.dataset.i]) ? +n.dataset.i : null);
+      const prev = [], next = []; let p = null;
+      seq.forEach((n, i) => { prev[i] = p; if (real[i] != null) p = real[i]; });
+      p = null; for (let i = seq.length - 1; i >= 0; i--) { next[i] = p; if (real[i] != null) p = real[i]; }
+      seq.forEach((n, i) => {
+        const a = prev[i], b = next[i], k = real[i];
+        if (k != null) {
+          const c = col(k), L = a != null ? mid(col(a), c) : c, Rt = b != null ? mid(c, col(b)) : c;
+          n.dataset.tl = ''; n.dataset.tlh = D[k] || 0;
+          n.style.setProperty('--tl', L === c && Rt === c ? solid(c) : `linear-gradient(90deg,${L},${c} 50%,${Rt})`);
+          return;
+        }
+        if (a == null && b == null) return;
+        // a space before the first word or after the last carries no line; a mark there takes its word's colour
+        if (a == null || b == null) { if (n.nodeType === 1) { n.dataset.tl = ''; n.style.setProperty('--tl', solid(col(a != null ? a : b))); } return; }
+        const c = solid(mid(col(a), col(b)));
+        if (n.nodeType === 1) { n.dataset.tl = ''; n.style.setProperty('--tl', c); }
+        else { const g = document.createElement('span'); g.className = 'tlsp'; g.style.setProperty('--tl', c); n.before(g); g.append(n); }
+      });
+    });
+  }
+
   /* ---------- the 구 and 절 that 보기 > 문장성분 draws (app.js sentHTML) ----------
      phrases(s): the 구 the reader shows — the analysis's own, and in Korean a 관형어 joined to the noun after it ("새로운
      기술을", "사람의 숙련을") and a 부사 to the 부사 after it ("더 빨리"), never across a clause.
@@ -1033,5 +1083,5 @@ LV_FILE('frontend/insight.js', function (G) {
       <p class="muted fine">규칙 기반 추정입니다 — 같은 낱말(어휘 사슬), 앞을 가리키는 지시어, 연결어·요약 표지, 거리를 점수로 매긴 뒤 소프트맥스로 나눈 값으로, 언어 모델의 실제 어텐션 가중치는 아닙니다. 각 ${w}이 다른 ${w}들에 나눠 준 주의를 합하면 100%입니다.</p></div></section>`;
   }
 
-  G.LVInsight = { coord, parallels, phrases, clauseSpans, paintPar, chunks, treeSVG, TKEY, PKEY, SKEY, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
+  G.LVInsight = { coord, parallels, phrases, clauseSpans, paintPar, paintTreeLine, wordDepth, chunks, treeSVG, TKEY, PKEY, SKEY, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
 });
