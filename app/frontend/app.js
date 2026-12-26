@@ -166,7 +166,7 @@ LV_FILE('frontend/app.js', function () {
     // 겹쳐 보기 (in the 분석 menu), laid over the chosen 보기 in its colours: 'off' | 'phrase' 구 구조 | 'tree' 성분 계층 | 'attn' 어텐션
     syn: 'off',
     par: false,   // 병렬 구조, a part of 문장성분: numbers every 절 · 성분 · 구 joined as equals, coloured by height in the 구문 트리; not kept between visits
-    tl: false,    // 구문 트리 선 (L), under any 보기: a thin line under each sentence in the colour of each word's height in the 구문 트리; not kept between visits
+    tl: false,    // 구문 트리 선 (L), under any 보기: a 5 px line over each sentence, in the 병렬 lines' track, in the colour of each word's height in the 구문 트리; not kept between visits
     stree: false,   // 구문 트리 under the chosen sentence (분석 › 문장, D); off at every start, like 겹쳐 보기
     synCard: store.get('syn', 'coord'),   // the pane's syntax card: the one last chosen ('coord' = 병렬)
     trMode: store.get('trMode', ''),   // 'basic' | 'open' (web edition) | 'ai' | '' (not chosen: AI when one is connected, otherwise basic)
@@ -486,7 +486,7 @@ LV_FILE('frontend/app.js', function () {
     const view = catList() ? `<b class="tv">${dots}${COLOR_KO[S.color]}</b>` : '';
     let c = view ? view + `<i class="tv std" title="${STD_KO[std()]} 문법 기준">${STD_KO[std()]}</i>` : '<span class="tv mute">없음</span>';
     if (parActive()) c += `<i class="tv acc" title="문장성분 — 병렬 구조">병렬</i>`;
-    if (tlActive()) c += `<i class="tv acc" title="구문 트리 선 — 낱말 아래 선의 색이 구문 트리에서의 높이">트리 선</i>`;
+    if (tlActive()) c += `<i class="tv acc" title="구문 트리 선 — 낱말 위 선의 색이 구문 트리에서의 높이">트리 선</i>`;
     $('#vColor').innerHTML = c;
     const r = [S.paged && '페이지', S.focus && '집중', S.showTr && '번역 병기', S.fs !== 19 && `글자 ${S.fs}`].filter(Boolean);
     $('#vRead').innerHTML = r.length ? r.map(x => `<b class="tv">${x}</b>`).join('') : '<span class="tv mute">기본</span>';
@@ -639,7 +639,7 @@ LV_FILE('frontend/app.js', function () {
     if (S.par && S.color === 'none') return setColor('role');
     applyView(); renderPane();
   }
-  // 구문 트리 선 (L): one thin line under each sentence, each word in the colour of its height in the 구문 트리 (LVInsight.paintTreeLine)
+  // 구문 트리 선 (L): one 5 px line over each sentence (in the 병렬 lines' track), each word in the colour of its height in the 구문 트리 (LVInsight.paintTreeLine)
   function setTl(on) { S.tl = !!on; applyView(); }
   function relayout() { const a = readAnchor(); renderReader(); keepAnchor(a); renderPane(); }
   /* 구문 트리 (분석 › 문장, D): the chosen sentence's 절 · 성분 · 구 · 병렬 as one tree, unfolded under its paragraph
@@ -760,7 +760,7 @@ LV_FILE('frontend/app.js', function () {
       });
     }
     if (S.sim) { const u = simUnit(); h += `<button class="lg-h" data-open="unit" title="분석 메뉴 — 의미 유사도">의미 유사도<i>›</i></button><span class="lg-t">${(u === '문단' ? S.cur.pid != null : S.cur.sid) ? `고른 ${u}과 뜻이 가까운 ${u}일수록 진하게` : `${u}을 하나 고르면 뜻이 가까운 ${u}이 칠해집니다`}</span>`; }
-    if (tlActive()) h += `<span class="lg-t syn-tip"><b>트리 선</b> 낱말 아래 선의 색 — 그 낱말이 구문 트리에서 놓인 높이 ${LVInsight.PKEY} · 높이가 바뀌는 곳은 색이 이어서 바뀝니다</span>`;
+    if (tlActive()) h += `<span class="lg-t syn-tip"><b>트리 선</b> 낱말 위 선의 색 — 그 낱말이 구문 트리에서 놓인 높이 ${LVInsight.PKEY} · 높이가 바뀌는 곳은 색이 이어서 바뀝니다</span>`;
     if (parActive()) h += `<span class="lg-t syn-tip"><b>병렬</b> 나란히 이어진 말 앞의 번호 — 모양은 종류 ${LVInsight.SKEY} · 색은 구문 트리에서의 높이 ${LVInsight.PKEY}</span>`;
     if (synActive()) h += `<span class="lg-t syn-tip"><b>${SYN_SHORT[S.syn]}</b> ${synTip()}</span>`;
     L.innerHTML = h; L.hidden = !h;
@@ -817,8 +817,8 @@ LV_FILE('frontend/app.js', function () {
   const FX_INFO = [['hl', '하이라이트', '단어 뒤에 배경색'], ['fg', '글자색', '글자 자체에 색'], ['size', '글자 크기', '범주마다 크게 · 작게'], ['font', '글씨체', '범주마다 명조 · 고딕 · 손글씨 …'], ['em', '강조', '범주마다 굵게 · 밑줄 · 기울임']];
   // 병렬 구조 shows under the 보기 chosen (품사 or 문장성분): the shape of a number is the kind of 병렬, its colour the height in the 구문 트리
   const parRow = () => { const n = S.par ? parTotal() : 0; return toggle('data-pa="par"', S.par, '병렬 구조', S.par ? `이 글에 ${n ? n + '곳' : '없음'}` : '나란히 이어진 말에 번호', 'W', 0, 'tgPar', '나란히 이어진 절 · 성분 · 구 앞에 번호 — 모양은 병렬의 종류, 색은 구문 트리에서의 높이') + (S.par ? `<div class="pkeys">${LVInsight.SKEY}${LVInsight.PKEY}</div>` : ''); };
-  // 구문 트리 선 shows under any 보기: under each word a thin line in the colour of its height in the tree, as the 병렬 numbers
-  const tlRow = () => toggle('data-pa="tl"', S.tl, '구문 트리 선', S.tl ? '선 색 = 구문 트리에서의 높이' : '낱말 아래에 높이를 색으로', 'L', !S.doc, 'tgTl', '문장마다 낱말 아래에 가는 선 — 색은 그 낱말이 구문 트리에서 놓인 높이(병렬 번호와 같은 색: 위 빨강 → 아래 보라, 문장에만 딸린 낱말은 회색), 높이가 바뀌는 곳은 색이 그라데이션으로 이어집니다');
+  // 구문 트리 선 shows under any 보기: over each word, in the 병렬 lines' track, a 5 px line in the colour of its height in the tree, as the 병렬 numbers
+  const tlRow = () => toggle('data-pa="tl"', S.tl, '구문 트리 선', S.tl ? '선 색 = 구문 트리에서의 높이' : '낱말 위에 높이를 색으로', 'L', !S.doc, 'tgTl', '문장마다 낱말 바로 위, 병렬 선 자리에 굵은 선 — 색은 그 낱말이 구문 트리에서 놓인 높이(병렬 번호와 같은 색: 위 빨강 → 아래 보라, 문장에만 딸린 낱말은 회색), 높이가 바뀌는 곳은 색이 그라데이션으로 이어집니다');
   // 겹쳐 보기: one layer at a time over the text, in the colours of the chosen 보기
   const layInfo = k => ({ off: '하나를 골라 본문 위에 겹칩니다.', tree: '성분(주어 · 서술어 …)에 밑줄과 이름, 안긴 절은 안쪽 틀', phrase: '구(명사구 · 동사구 …)는 상자, 절은 바깥 틀',
     attn: S.unit === 'doc' ? '문단이 되돌아보는 문단일수록 진하게' : S.unit === 'para' ? '문장이 되돌아보는 문장일수록 진하게' : '단어가 주의를 두는 단어일수록 진하게' })[k];

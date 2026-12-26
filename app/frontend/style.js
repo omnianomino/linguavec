@@ -1259,17 +1259,21 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .g-word .pnw,.g-morph .pnw{display:inline-flex;vertical-align:top;max-width:100%}
 .pi{text-decoration:underline 1px var(--plc);text-underline-offset:var(--plo,-1.04em);text-decoration-skip-ink:none}
 .g-word .pi,.g-morph .pi{vertical-align:top;line-height:1.35}
-/* 구문 트리 선 (보기, L; insight.js paintTreeLine): under each word, and each space between two words of one sentence, a thin
-   line in the colour of the word's height in the 구문 트리 (--tl; a gradient where the height changes). It is a background in
-   a bottom padding (an inline's padding moves no line), so it lies below the letters and keeps within the line; the second,
-   empty layer keeps the 보기's highlight colour to the letters as before. The padding ends at the same depth for a word set
-   larger or smaller (--fs: the reader's letter size; .295em: the letters' descent), so the line runs level. In 단어 · 형태소
-   it runs between each word and its label, the spaces raised to the words' first line. */
-.tl-on:not(.g-word):not(.g-morph) .s .w[data-tl],.tl-on:not(.g-word):not(.g-morph) .s .tlsp{padding-bottom:max(0px,calc(var(--fs) * .47 - .295em));background-image:var(--tl),linear-gradient(#0000,#0000)!important;background-size:100% 2px,auto!important;background-position:0 100%,0 0!important;background-repeat:no-repeat!important;background-clip:padding-box,content-box!important}
-.tl-on .s .tlsp{margin:0 -1px;padding-left:1px;padding-right:1px}   /* a space's line reaches 1 px under each word beside it (no seam where they meet; the space keeps its width) */
-.tl-on.g-word .s span.w[data-tl],.tl-on.g-morph .s span.w[data-tl]{background-image:var(--tl)!important;background-size:100% 2px!important;background-repeat:no-repeat!important;background-position:0 calc(1.39em - 2px)!important}
-.tl-on.g-word .s .tlsp,.tl-on.g-morph .s .tlsp{vertical-align:top;line-height:1.35;background:var(--tl) 0 100%/100% 2px no-repeat}
-.tl-on.g-word .s .pi span.w[data-tl],.tl-on.g-morph .s .pi span.w[data-tl]{background-image:linear-gradient(var(--plc),var(--plc)),var(--tl)!important;background-size:100% 1px,100% 2px!important;background-position:0 calc(.168em - 1px),0 calc(1.39em - 2px)!important}
+/* 구문 트리 선 (보기, L; insight.js paintTreeLine): over each word, and each space between two words of one sentence, a 5 px
+   band in the colour of the word's height in the 구문 트리 (--tl; a gradient where the height changes), in the 병렬 lines'
+   track (user, 2026-12-26): its lower edge on the lower edge of the 병렬 marks, where a 병렬 item's thin line runs (.168em
+   below the top of a word's box; that line, drawn with the text, shows on the band's lower edge), so it sits just over the
+   letters. It is a background in a top padding (an inline's padding moves no line); the second, empty layer keeps the 보기's
+   highlight colour to the letters as before. The band keeps level with the sentence's own letters for a word set larger or
+   smaller (--tlf: the sentence's letter size, 1.137 / .969: the letters' ascent and the mark's lower edge in em). In 단어 ·
+   형태소 a word's box reaches up by a negative margin (its place stays), the spaces raised to the words' first line. */
+@property --tlf{syntax:'<length>';inherits:true;initial-value:0px}
+.tl-on .s{--tlf:1em}
+.tl-on:not(.g-word):not(.g-morph) .s .w[data-tl],.tl-on:not(.g-word):not(.g-morph) .s .tlsp{--tlb:calc(1.137em - .969 * var(--tlf));padding-top:max(0px,calc(5px - var(--tlb)));background-image:var(--tl),linear-gradient(#0000,#0000)!important;background-size:100% 5px,auto!important;background-position:0 max(0px,calc(var(--tlb) - 5px)),0 0!important;background-repeat:no-repeat!important;background-clip:padding-box,content-box!important}
+.tl-on .s .tlsp{margin:0 -1px;padding-left:1px;padding-right:1px}   /* a space's band reaches 1 px over each word beside it (no seam where they meet; the space keeps its width) */
+.tl-on.g-word .s span.w[data-tl],.tl-on.g-morph .s span.w[data-tl]{margin-top:min(0px,calc(.168em - 5px));padding-top:max(0px,calc(5px - .168em));background-image:var(--tl)!important;background-size:100% 5px!important;background-repeat:no-repeat!important;background-position:0 max(0px,calc(.168em - 5px))!important}
+.tl-on.g-word .s .tlsp,.tl-on.g-morph .s .tlsp{vertical-align:top;line-height:1.35;padding-top:max(0px,calc(5px - .209em));background:var(--tl) 0 max(0px,calc(.209em - 5px))/100% 5px no-repeat}
+.tl-on.g-word .s .pi span.w[data-tl],.tl-on.g-morph .s .pi span.w[data-tl]{background-image:linear-gradient(var(--plc),var(--plc)),var(--tl)!important;background-size:100% 1px,100% 5px!important;background-position:0 calc(max(5px,.168em) - 1px),0 max(0px,calc(.168em - 5px))!important}
 .g-word .pi .w,.g-morph .pi .w{background-image:linear-gradient(var(--plc),var(--plc))!important;background-size:100% 1px!important;background-repeat:no-repeat!important;background-position:0 calc(.168em - 1px)!important}
 /* a 병렬 item's mark (절1 · 명2 …) sits just over the letters of the item's first word (≈1.5 px above a Hangul top), its left edge on the word's, and its item's thin line (.pi, an underline raised to the mark's lower edge) comes out of its lower right corner (user, 2026-12-26); the text keeps its spacing.
    The shape is the kind of 병렬 — pill 절 · 전치사구, square 명사 · 형용사, pointed 서술어 · 부사; hollow for the 구 that modify

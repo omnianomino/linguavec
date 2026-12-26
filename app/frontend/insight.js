@@ -372,13 +372,13 @@ LV_FILE('frontend/insight.js', function (G) {
     }
   }
 
-  /* ---------- 구문 트리 선 (보기, L): the height in the 구문 트리 as one thin line under each sentence ----------
-     Each word is underlined in the colour of the height of the smallest node of the tree that holds it (PL, as the 병렬
+  /* ---------- 구문 트리 선 (보기, L): the height in the 구문 트리 as one 5 px line over each sentence ----------
+     Over each word, in the 병렬 lines' track (style.js), a band in the colour of the height of the smallest node of the tree that holds it (PL, as the 병렬
      marks: 1 right under the sentence, red, down to 5 and lower, violet; a word only the sentence itself holds, grey).
      Where the height changes from one word to the next the colour passes over in a gradient, from the middle of the one
      word over the space to the middle of the next (user, 2026-12-26). The spaces carry the line too (.tlsp), so it runs
      unbroken through a sentence; a punctuation mark takes the colour between its neighbours. A line, not a highlight:
-     the colours of the 보기 underneath stay as they are (style.js draws it as a background below the letters). */
+     the colours of the 보기 underneath stay as they are (style.js draws it as a background just over the letters). */
   function wordDepth(s, X) {
     return cached(s, 'wd' + (X.std || ''), () => {
       const { R } = stree(s, X), d = s.words.map(() => 0);
