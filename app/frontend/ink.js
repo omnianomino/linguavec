@@ -180,7 +180,8 @@ LV_FILE('frontend/ink.js', function () {
   const wordEl = key => { const i = key.lastIndexOf(':'); return R().querySelector(`.s[data-sid="${CSS.escape(key.slice(0, i))}"] .w[data-i="${key.slice(i + 1)}"]`); };
   function pathD(pts) {
     if (!pts.length) return '';
-    if (pts.length === 1) return `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}h.01`;   // one press = a dot (round caps make it a circle of the pen width)
+    // one press = a dot (round caps make it a circle of the pen width)
+    if (pts.length === 1) return `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}h.01`;
     if (pts.length < 3) return 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
     let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
     for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; d += ` Q${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`; }

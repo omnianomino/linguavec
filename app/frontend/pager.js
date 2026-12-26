@@ -323,13 +323,14 @@ LV_FILE('frontend/pager.js', function (G) {
   }
   // a 병렬 mark (insight.js) in a table row cut over two pages is set by the browser from where the row goes on in the next
   // page (over the heading row repeated there), not from its word: such a mark is moved back, by the difference, to just
-  // above its word, as everywhere else (bottom .4em into the word's box, its own left offset kept)
+  // above its word, as everywhere else (bottom .4em into the word's box — .3077em for a 절 mark, 1.3× as large — its own
+  // left offset kept)
   function seatMarks(f) {
     for (const n of f.querySelectorAll('.pn.pg-seat')) { n.classList.remove('pg-seat'); n.style.removeProperty('translate'); }
     const ms = [...f.querySelectorAll('tr.pg-cut .pnw > .pn')]; if (!ms.length) return;
     const moves = ms.map(n => {
       const a = n.getBoundingClientRect(), r = n.parentElement.getClientRects()[0], H = n.offsetHeight; if (!r || !H) return null;
-      const tx = r.left + (parseFloat(n.style.left) || 0) * H / 1.25 - a.left, ty = r.top + .32 * H - a.bottom;
+      const tx = r.left + (parseFloat(n.style.left) || 0) * H / 1.25 - a.left, ty = r.top + (n.dataset.k === 'clause' ? .246 : .32) * H - a.bottom;
       return Math.abs(tx) > 1 || Math.abs(ty) > 1 ? [n, tx, ty] : null;
     });
     for (const m of moves) if (m) { m[0].classList.add('pg-seat'); m[0].style.translate = `${m[1].toFixed(1)}px ${m[2].toFixed(1)}px`; }

@@ -1145,7 +1145,6 @@ select,input[type=text],textarea{border-radius:10px}
   --p-NP:var(--c-noun);--tp-NP:var(--tc-noun);--p-VP:var(--c-verb);--tp-VP:var(--tc-verb);--p-PP:var(--r-object);--tp-PP:var(--tr-object);
   --p-ADJP:var(--c-adj);--tp-ADJP:var(--tc-adj);--p-ADVP:var(--c-adv);--tp-ADVP:var(--tc-adv)}
 .c-pos .wi>.m{border-radius:0}.c-pos .wi>.m:first-child{border-radius:3px 0 0 3px}.c-pos .wi>.m:last-child{border-radius:0 3px 3px 0}
-.c-phrase .ph[data-pk],.c-phrase .ph[data-pe]{border-radius:5px;padding:0 .08em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .pseg-w{display:flex;flex-wrap:wrap;gap:8px 16px;padding:8px 12px 2px}
 .pseg{display:flex;align-items:center;gap:8px}
 .pseg-l{display:flex;flex-direction:column;gap:2px;font:600 11.5px/1.15 var(--ui);color:var(--mute)}
@@ -1253,9 +1252,11 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 /* 병렬 on the page: a number in a filled circle before each item, coloured by the height of its 병렬 in the 구문 트리 */
 .pnw{white-space:nowrap;position:relative}
 .pnw.pnw-l{white-space:normal;word-break:keep-all}   /* a long word under a mark (a contents line's run of dots) may wrap, so it never runs on into the next page */
-.pnw-l>.pn[data-n]{bottom:calc(100% - .4em - 1px)}   /* (its line, wrapped, gets no room for the mark from the ::after below, so the mark keeps within it) */
+.pnw-l>.pn[data-n]{bottom:calc(100% - .4em - 1px)}.pnw-l>.pn[data-k=clause]{bottom:calc(100% - .3077em - 1px)}   /* (its line, wrapped, gets no room for the mark from the ::after below, so the mark keeps within it) */
 .par-on:not(.g-word):not(.g-morph) .paper{line-height:2.15}
 .par-on:not(.g-word):not(.g-morph) .pnw::after{content:"";display:inline-block;width:0;height:1.53em;vertical-align:baseline}   /* a marked word's line reaches up to the top of its mark: on a page's first line the mark stays on that page (above the line, a column turn would leave a sliver of it at the foot of the page before) */
+.paged.par-on:not(.g-word):not(.g-morph) .pnw.pnw-c::after{height:1.69em}   /* a 절 mark, 1.3× taller: on a page the line reaches up to its top too (the scroll view keeps its even spacing; the mark fits in the space between lines there) */
+.par-on.g-word .s,.par-on.g-morph .s{position:relative;top:.55em}   /* 단어 · 형태소: a row's marks stand above its boxes (a 절 mark .51em); the sentences sit that much lower in their rows, whose spacing stays, so on a page's first row the marks are not cut off at the top (user, 2026-12-26) */
 .g-word .pnw,.g-morph .pnw{display:inline-flex;vertical-align:top;max-width:100%}
 .pi{--pld:color-mix(in oklab,var(--plc) 55%,var(--ink));text-decoration:underline 1px var(--pld);text-underline-offset:var(--plo,-1.04em);text-decoration-skip-ink:none}
 .g-word .pi,.g-morph .pi{vertical-align:top;line-height:1.35}
@@ -1283,6 +1284,7 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
    always dark (it rims a pastel); a hollow one's ring and the line take the text colour's side, so they show on a dark page */
 .pn[data-n]::before{content:attr(data-n)}
 .pn[data-n]{--pnc:var(--ink);--pnd:color-mix(in oklab,var(--pnc) 55%,#000);position:absolute;left:0;bottom:calc(100% - .4em);z-index:1;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:1.25em;padding:0 .42em;margin:0;border-radius:99px;background:var(--pnd);color:var(--plt);font:700 .42em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-indent:0;white-space:nowrap;user-select:none;-webkit-user-select:none;cursor:default}
+.pn[data-k=clause]{font-size:.546em;bottom:calc(100% - .3077em)}   /* 절 marks 1.3× as large (user, 2026-12-26), their lower edge where the others' is (.4em / 1.3) */
 .pn[data-n]::after{content:"";position:absolute;inset:1px;z-index:-1;border-radius:inherit;background:var(--pnc)}
 .pn[data-k=VP]::after{inset:1px 1.35px;border-radius:0;clip-path:polygon(0 50%,.44em 0,calc(100% - .44em) 0,100% 50%,calc(100% - .44em) 100%,.44em 100%)}
 .pn[data-k=NP],.pn[data-k=ADJP]{border-radius:.25em}

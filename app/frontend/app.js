@@ -68,7 +68,8 @@ LV_FILE('frontend/app.js', function () {
   const tvar = c => c.v.replace(/^--(\w)-/, '--t$1-');   // --c-noun → --tc-noun (text-colour twin)
   // per-category colour: the user's own pick if set, otherwise the palette default (which follows the colour mode)
   const hlOf = (c, st) => st.bg || `var(${c.v})`;
-  const fgOf = (c, st) => st.fg === 'none' ? 'var(--ink)' : st.fg || `var(${tvar(c)})`;   // 'none': this 범주 keeps the text colour (프리셋)
+  // 'none': this 범주 keeps the text colour (프리셋)
+  const fgOf = (c, st) => st.fg === 'none' ? 'var(--ink)' : st.fg || `var(${tvar(c)})`;
   const FONTS = {
     '': { n: '기본', css: '' },
     serif: { n: '명조', css: 'font-family:"Noto Serif KR",Georgia,serif' },
@@ -1117,7 +1118,8 @@ LV_FILE('frontend/app.js', function () {
     S.cur = { sid, wi: wi == null ? null : wi, pid: s.p };
     $('#insp').classList.remove('min');
     markCur(); paintVec(); paintAttnCur(); renderLegend(); renderPane(); pxLater(); openLater();
-    if (S.paged && window.LVPager && LVPager.on()) { const e = $(`#reader .s[data-sid="${sid}"]`); if (scroll) LVPager.reveal(e); else LVPager.uncover(e); return; }   // 페이지 넘김: turn to its page (and clear of the panel on phones)
+    // 페이지 넘김: turn to its page (and clear of the panel on phones)
+    if (S.paged && window.LVPager && LVPager.on()) { const e = $(`#reader .s[data-sid="${sid}"]`); if (scroll) LVPager.reveal(e); else LVPager.uncover(e); return; }
     if (scroll) { const e = $(`#reader .s[data-sid="${sid}"]`); e && e.scrollIntoView({ block: matchMedia('(max-width: 900px)').matches ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   }
   function step(d) {
@@ -1569,7 +1571,8 @@ LV_FILE('frontend/app.js', function () {
       if (pa.fig) {   // a figure's caption, and a table redrawn with its translated cells
         const f = (p.figs || {})[pa.fig]; if (!f || !pa.sids.length) return;
         const lab = f.label || (f.kind === 'table' ? '표' : '그림'), capTr = pa.cap.map(get).filter(Boolean).join(join).trim();
-        if (capTr) { md.push(`**${lab}** ${capTr}`, ''); txt.push(`[${lab}] ${capTr}`); }   // a table's caption is a body paragraph of its own
+        // a table's caption is a body paragraph of its own
+        if (capTr) { md.push(`**${lab}** ${capTr}`, ''); txt.push(`[${lab}] ${capTr}`); }
         if (bi && pa.cap.length) { const o = pa.cap.map(id => sentById(id).text).join(' '); md.push(`> ${o}`, ''); txt.push(o); }
         if (f.table) {
           const cell = (r, k, c) => { const ids = pa.cells[r + ',' + k]; return ids ? ids.map(get).filter(Boolean).join(join) || c.t : c.t; };

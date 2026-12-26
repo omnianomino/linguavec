@@ -374,8 +374,11 @@ LV_FILE('frontend/insight.js', function (G) {
           if (box && se.contains(box) && box.querySelector('.w') === e) box.insertBefore(n, box.firstChild);
           // (a word that may be longer than a line — a contents line's run of dots — may wrap: style.js)
           else { box = document.createElement('span'); box.className = e.classList.contains('wl') ? 'pnw pnw-l' : 'pnw'; e.before(box); box.append(n, e); }
+          if (g.kind === 'clause') box.classList.add('pnw-c');   // holds a 절 mark, drawn 1.3× (style.js)
           let x = 0; [...box.querySelectorAll(':scope > .pn')].sort((p, q) => q.dataset.len - p.dataset.len).forEach((p, j) => {
-            x = j ? x + .3 : ({ o: -.25, d: -.55 })[PSH[p.dataset.k]] || 0; p.style.left = x ? x.toFixed(2) + 'em' : ''; x += +p.dataset.mw;
+            // x counts in a plain mark's em; a 절 mark is 1.3× (style.js), so its own em is larger
+            const z = p.dataset.k === 'clause' ? 1.3 : 1;
+            x = j ? x + .3 : (({ o: -.25, d: -.55 })[PSH[p.dataset.k]] || 0) * z; p.style.left = x ? (x / z).toFixed(2) + 'em' : ''; x += p.dataset.mw * z;
           });
           // the item's thin line, in the mark's colour from the mark's lower right corner to the item's end (user, 2026-12-26):
           // spans around the item's words and nothing else — one where they share a parent, else one per level, so a 구 that
@@ -584,7 +587,8 @@ LV_FILE('frontend/insight.js', function (G) {
   function treeSVG(s, X) {
     const { R, num } = stree(s, X), W = s.words, cv = treeSVG.cv || (treeSVG.cv = document.createElement('canvas').getContext('2d'));
     const tw = (t, f) => { cv.font = f; return cv.measureText(t).width; }, f = v => Math.round(v * 10) / 10;
-    const LF = `15px ${X.font || 'serif'}`, NF = '600 12px system-ui,sans-serif', G = 10, RH = 42, BH = 22, PD = 6, BW = o => o ? 18 + 4.8 * String(o.no).length + (PSH[o.g.kind] === 'd' ? 3 : 0) : 0;   // a mark's width + 4 px gap
+    // a mark's width + 4 px gap
+    const LF = `15px ${X.font || 'serif'}`, NF = '600 12px system-ui,sans-serif', G = 10, RH = 42, BH = 22, PD = 6, BW = o => o ? 18 + 4.8 * String(o.no).length + (PSH[o.g.kind] === 'd' ? 3 : 0) : 0;
     // 병렬 and its items take the colour of the group's height; an item's number shows on it, or on the node of the same words
     const DP = parDepth(s, X), pc = n => PL(DP.get(n.g)), own = n => n.k === 'it' ? n : n.num;
     const col = n => ({ root: 'var(--ink)', cl: 'var(--x-clause)', ph: 'var(--x-phrase)', w: 'var(--mute)', roof: 'var(--mute)' })[n.k] || (n.k === 'ch' ? n.c.fg : pc(n));
