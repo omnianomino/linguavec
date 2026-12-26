@@ -154,12 +154,12 @@ LV_FILE('frontend/app.js', function () {
     proj: null, doc: null, status: {},
     unit: 'para', color: 'none', std: null, lastSc: 'role', sim: false, fs: store.get('fs', 19), target: store.get('target', 'ko'),
     focus: false, full: false, fit: store.get('fit', 'tall') === 'wide' ? 'wide' : 'tall', paged: store.get('paged', false), showTr: false, showFig: store.get('showFig', true), tab: 'analysis', cur: { sid: null, wi: null, pid: null }, kw: null, busy: {},
-    ui: { lib: false, tools: true, insp: false, side: true },   // side: the 분석 · 보기 · 표시 panel on the left (wide screens)
+    ui: { lib: false, tools: true, insp: false },
     mode: store.get('mode', 'white'), cats: store.get('cats', {}),
     fx: Object.assign({ hl: true, fg: false, size: false, font: false, em: false }, store.get('fx', {})), tune: store.get('tune', false),   // 세부 조정 starts folded: one tap shows the colour, size and type tools
     trSize: store.get('trSize', 80),
     fold: store.get('fold', {}),   // panel cards folded to their header, by section ('unit', 'syn', 'word', 'roles', 'ai', or a card's title)
-    // 구문 겹쳐 보기, laid over the chosen 보기 in its colours: 'off' | 'phrase' 구 구조 | 'tree' 성분 계층 | 'attn' 어텐션
+    // 겹쳐 보기 (in the 분석 menu), laid over the chosen 보기 in its colours: 'off' | 'phrase' 구 구조 | 'tree' 성분 계층 | 'attn' 어텐션
     syn: 'off',
     par: false,   // 병렬 구조, a part of 문장성분: numbers parallel 성분 · 구 · 절 (whichever 문장성분 is read at); not kept between visits
     synCard: store.get('syn', 'coord'),   // the pane's syntax card: the one last chosen ('coord' = 병렬)
@@ -461,23 +461,17 @@ LV_FILE('frontend/app.js', function () {
     renderLegend();
     if (window.LVPager) LVPager.refresh();   // letters, colours or the key row changed: the pages are laid out again
   }
-  /* Each group shows only what is chosen in it right now: 분석 · 보기 · 표시 on their cards' headers in the panel on the left,
-     읽기 on its toolbar button, whose menu (popHTML) holds the rest. 분석: the unit (+ 정밀) · 보기: the view with a few of its
-     colours (+ the 구문 layer) · 표시: the ways that are on · 읽기: the reading aids that are on. The toolbar's panel button
-     repeats the first two, for when the panel is closed (and on phones, where it is a drawer). */
+  /* Each toolbar menu shows on its button only what is chosen in it right now; its menu (popHTML) holds the rest.
+     분석: the unit (+ 정밀, 유사도, the layer laid over the text) · 보기: the view with a few of its colours (+ 병렬) ·
+     설정: the reading aids that are on. */
   const FX_ICON = { hl: '<i class="fx-i fx-hl">가</i>', fg: '<i class="fx-i fx-fg">가</i>', size: '<i class="fx-i fx-sz">가</i>', font: '<i class="fx-i fx-ft">Aa</i>', em: '<i class="fx-i fx-em"><b>B</b><u>U</u><em>I</em></i>' };
   function renderBar() {
     const v = $('#vUnit'); if (!v) return;
-    v.innerHTML = `<b class="tv">${UNIT_KO[S.unit]}</b><i class="tv acc" id="tagUnit"${PX.on ? '' : ' hidden'}>정밀</i>${S.sim ? '<i class="tv acc" title="의미 유사도">유사도</i>' : ''}`;
+    v.innerHTML = `<b class="tv">${UNIT_KO[S.unit]}</b><i class="tv acc" id="tagUnit"${PX.on ? '' : ' hidden'}>정밀</i>${synActive() ? `<i class="tv acc" title="겹쳐 보기">${SYN_SHORT[S.syn]}</i>` : ''}${S.sim ? '<i class="tv acc" title="의미 유사도">유사도</i>' : ''}`;
     const view = catList() ? `<b class="tv"><i class="tv-dots" aria-hidden="true">${catList().filter(x => catState(S.color, x.k).on).slice(0, 4).map(x => `<i style="background:${hlOf(x, catState(S.color, x.k))}"></i>`).join('')}</i>${COLOR_KO[S.color]}</b>` : '';
     let c = view ? view + `<i class="tv std" title="${STD_KO[std()]} 문법 기준">${STD_KO[std()]}</i>` : '<span class="tv mute">없음</span>';
     if (parActive()) c += `<i class="tv acc" title="문장성분 — 병렬 구조 (${SC_KO[S.color]})">병렬</i>`;
-    if (synActive()) c += `<i class="tv acc" title="구문 겹쳐 보기">${SYN_SHORT[S.syn]}</i>`;
     $('#vColor').innerHTML = c;
-    $('#vSide').innerHTML = `<b class="tv">${UNIT_KO[S.unit]}</b>${view || '<span class="tv mute">보기 없음</span>'}${parActive() ? '<i class="tv acc">병렬</i>' : ''}`;
-    const fxOff = !catList(), on = FX_INFO.filter(([k]) => S.fx[k]);   // 표시 is idle under 보기 없음
-    $('#vFx').innerHTML = fxOff ? '<span class="tv mute">보기에서 품사나 문장성분을 고르면 쓸 수 있습니다</span>'
-      : on.length ? on.map(([k, n]) => `<i class="tv fxv" title="${n}">${FX_ICON[k]}<span>${n}</span></i>`).join('') : '<span class="tv mute">모두 꺼짐</span>';
     const r = [S.paged && '페이지', S.focus && '집중', S.showTr && '번역 병기', S.fs !== 19 && `글자 ${S.fs}`].filter(Boolean);
     $('#vRead').innerHTML = r.length ? r.map(x => `<b class="tv">${x}</b>`).join('') : '<span class="tv mute">기본</span>';
   }
@@ -563,6 +557,7 @@ LV_FILE('frontend/app.js', function () {
   function setSyn(v) {
     if (v === 'coord') return setPar(true);   // the pane's 병렬 tab
     if (v !== 'off' && !LVInsight.LAYERS.some(x => x[0] === v)) return;
+    if (v !== 'off' && synActive() && S.syn !== v) toast(`겹쳐 보기는 한 번에 하나씩 — ${SYN_SHORT[S.syn]} 대신 ${SYN_SHORT[v]}${(SYN_SHORT[v].slice(-1).charCodeAt(0) - 0xAC00) % 28 ? '을' : '를'} 보여 줍니다.`, 2400);
     S.syn = v; store.set('synLayer', v);
     if (v !== 'off' || parActive()) { S.synCard = v !== 'off' ? v : 'coord'; store.set('syn', S.synCard); }   // layer off, 병렬 on: the card shows 병렬
     applyView(); renderPane();
@@ -610,7 +605,7 @@ LV_FILE('frontend/app.js', function () {
     L.innerHTML = h; L.hidden = !h;
     pxInfo();
     L.classList.toggle('tall', L.offsetHeight > 110);   // a tall bar scrolls away with the text instead of covering it
-    renderPop(); renderSide();
+    renderPop();
   }
   // category chips and their fine-tuning controls: the same handler serves the colour key and the 보기 / 표시 menus
   function legendClick(e) {
@@ -645,10 +640,10 @@ LV_FILE('frontend/app.js', function () {
   }
 
   /* ---------- the menus ----------
-     Each group holds everything of its kind; its header shows the quick choices, the body explains them and adds the rest.
-     분석 · 보기 · 표시 are cards in the panel on the left (renderSide), 읽기 is the toolbar's one pop-up menu (openPop: anchored
-     where it was opened, Esc or a click elsewhere closes it, on a phone a sheet from the bottom). The colour key and the analysis
-     panel open the same groups. */
+     분석 · 보기 · 설정 are the toolbar's pop-up menus (openPop: anchored where it was opened, Esc or a click elsewhere closes
+     it, on a phone a sheet from the bottom); 전체화면 is the icon beside them. Each holds everything of its kind and says what
+     each choice does. 표시 belongs to 보기: its five ways sit at the foot of the 보기 menu, and the settings for each category
+     open in a pop-up of their own from there (‹ 보기 goes back). The colour key and the analysis panel open the same menus. */
   const UNITS = ['doc', 'para', 'sent', 'clause', 'phrase', 'word', 'morph'];
   const UNIT_INFO = { doc: '문단끼리의 흐름', para: '문장끼리의 연결', sent: '절과 구로 짠 짜임', clause: '절 안의 구', phrase: '구 안의 단어', word: '형태소 · 기본형 · 뜻', morph: '형태소마다 하는 일' };
   const CORE = ['noun', 'verb', 'subject', 'predicate', 'NP', 'VP', 'main'], CORE_KO = { pos: '명사·동사만', role: '주어·서술어만', phrase: '명사구·동사구만', clause: '주절만' };
@@ -660,8 +655,14 @@ LV_FILE('frontend/app.js', function () {
   const simUnit = () => S.unit === 'doc' || S.unit === 'para' ? '문단' : '문장';
   const FX_INFO = [['hl', '하이라이트', '단어 뒤에 배경색'], ['fg', '글자색', '글자 자체에 색'], ['size', '글자 크기', '범주마다 크게 · 작게'], ['font', '글씨체', '범주마다 명조 · 고딕 · 손글씨 …'], ['em', '강조', '범주마다 굵게 · 밑줄 · 기울임']];
   const PAR_INFO = { role: '같은 성분으로 나란히 이어진 말 앞에 ①② — 주어 ①②, 목적어 ①②', phrase: '나란히 이어진 구 앞에 ①② — 명사구 ①②, 동사구 ①②', clause: '대등하게 이어진 절 앞에 ①② — 대등절 ①, 주절 ②' };
-  const synInfo = k => ({ off: '보기의 색만', phrase: '구는 상자, 절은 틀', tree: '성분에 밑줄과 이름',
-    attn: S.unit === 'doc' ? '문단이 되돌아보는 문단' : S.unit === 'para' ? '문장이 되돌아보는 문장' : '단어가 주의를 두는 단어' })[k];
+  /* 겹쳐 보기 hangs in the 분석 menu under what it draws: 성분 계층 under 문장 (the 성분 a sentence is built of), 구 구조 under
+     구, 어텐션 beside 의미 유사도 (both show how one item stands to the others). One at a time; each borrows the colours of the
+     chosen 보기, and none needs that unit to be chosen. */
+  const LAY_AT = { sent: 'tree', phrase: 'phrase' };
+  const layInfo = k => ({ tree: '성분(주어 · 서술어 …)에 밑줄과 이름, 안긴 절은 안쪽 틀', phrase: '구(명사구 · 동사구 …)는 상자, 절은 바깥 틀',
+    attn: S.unit === 'doc' ? '문단이 되돌아보는 문단일수록 진하게' : S.unit === 'para' ? '문장이 되돌아보는 문장일수록 진하게' : '단어가 주의를 두는 단어일수록 진하게' })[k] + (catList() ? ` · ${COLOR_KO[S.color]} 색으로` : '');
+  const layRow = k => `<div class="psub" role="group" aria-label="겹쳐 보기 — ${SYN_SHORT[k]}">${toggle(`data-lay="${k}"`, S.syn === k, `${SYN_SHORT[k]}<em class="lay-t">겹쳐 보기</em>`, layInfo(k))}</div>`;
+  const FULL_IC = '<svg class="full-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 6V1.75H6M10 1.75h4.25V6M14.25 10v4.25H10M6 14.25H1.75V10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const radio = (attr, v, on, name, desc, key) => `<button class="pr" role="menuitemradio" ${attr}="${v}" aria-checked="${on}"><i class="pr-c" aria-hidden="true"></i><span class="pr-t"><b>${name}</b>${desc ? `<small>${desc}</small>` : ''}</span>${key ? `<kbd>${key}</kbd>` : ''}</button>`;
   const toggle = (attr, on, name, desc, key, off, id) => `<button class="pr sw" role="menuitemcheckbox" ${attr} aria-checked="${!!on}"${off ? ' disabled' : ''}${id ? ` id="${id}"` : ''}><span class="pr-t"><b>${name}</b>${desc ? `<small>${desc}</small>` : ''}</span>${key ? `<kbd>${key}</kbd>` : ''}<i class="pr-sw" aria-hidden="true"></i></button>`;
   /* 표시 menu, below the five switches: one row per category with every control in its own column — highlight colour · text colour
@@ -689,9 +690,11 @@ LV_FILE('frontend/app.js', function () {
     if (list.some(st => st.b || st.u || st.i)) r += '<button data-lg="resetEm">강조 모두 해제</button>';
     return `<div class="fxt-w"><div class="fxt" role="table" aria-label="범주별 표시">${head}${rows}</div></div>${r ? `<div class="pacts">${r}</div>` : ''}`;
   }
+  // 표시: the five ways as tiles, at the foot of the 보기 menu and atop its own pop-up
+  const fxTiles = () => `<div class="fxsw" role="group" aria-label="표시 방법">${FX_INFO.map(([f, n, dsc]) => `<button class="fxb" data-fx="${f}" role="switch" aria-checked="${!!S.fx[f]}" title="${n} — ${dsc}">${FX_ICON[f]}<b>${n}</b><i class="fxb-d" aria-hidden="true"></i></button>`).join('')}</div>`;
   function popHTML(k) {
-    if (k === 'unit') return `<h4 id="popTitle">분석 단위 <span>숫자 1–7</span></h4><div class="pl" role="menu">${UNITS.map((u, i) => radio('data-unit', u, S.unit === u, UNIT_KO[u], UNIT_INFO[u], i + 1)).join('')}
-      ${toggle('data-pa="sim"', S.sim, '의미 유사도', `고른 ${simUnit()}과 뜻이 가까운 ${simUnit()}일수록 진하게 칠합니다 — 글·문단 단위는 문단끼리, 그보다 작은 단위는 문장끼리`, 'M', false, 'tgSim')}</div>
+    if (k === 'unit') return `<h4 id="popTitle">분석 단위 <span>숫자 1–7 · 겹쳐 보기 Y</span></h4><div class="pl" role="menu">${UNITS.map((u, i) => radio('data-unit', u, S.unit === u, UNIT_KO[u], UNIT_INFO[u], i + 1) + (LAY_AT[u] ? layRow(LAY_AT[u]) : '')).join('')}</div>
+      <h4>관계 보기</h4><div class="pl">${toggle('data-pa="sim"', S.sim, '의미 유사도', `고른 ${simUnit()}과 뜻이 가까운 ${simUnit()}일수록 진하게 — 글·문단 단위는 문단끼리, 그보다 작은 단위는 문장끼리`, 'M', false, 'tgSim')}${layRow('attn')}</div>
       <h4>분석 방식</h4><div class="pl">${toggle('data-pa="precise"', PX.on, '정밀분석', `${esc(T('ai'))}가 화면에 보이는 문장부터 품사·성분을 다시 확인해 본문에 적용합니다. 끄면 자체 분석(규칙 기반 추정)`, '', false, 'tgPrecise')}<p class="pop-n px-info"></p></div>
       <div class="pop-f"><button data-pa="panel" data-tab="analysis">분석 패널에서 자세히 보기<kbd>]</kbd></button></div>`;
     if (k === 'color') {
@@ -701,24 +704,18 @@ LV_FILE('frontend/app.js', function () {
       if (sc) { const n = S.par ? parTotal() : 0; h += `<div class="psub" role="group" aria-label="문장성분 세부">${seg('data-color', SC.map(m => [m, SC_KO[m]]), S.color, '단위')}${toggle('data-pa="par"', S.par, '병렬 구조', PAR_INFO[S.color] + (S.par ? ` — 이 글에 ${n ? n + '곳' : '없음'}` : ''), 'W', false, 'tgPar')}</div>`; }
       if (catList()) h += `<div class="pseg-w">${seg('data-std', [['ko', '한국어'], ['en', '영어']], lg, '문법 기준', S.std ? '' : '글에 맞춤')}</div>`
         + `<h4>${STD_KO[lg]} ${COLOR_KO[S.color]}의 범주 <span>하나를 누르면 그것만 · 더 누르면 함께</span></h4><div class="pchips">${catChips(parallelCounts())}</div><div class="pacts"><button data-lg="core">${CORE_KO[S.color]}</button></div>`
-        + `<p class="pop-n">범주에 마우스를 올리면 뜻을 보여 줍니다. ${lg === 'ko' ? '영어' : '한국어'} 문장은 가장 가까운 ${STD_KO[lg]} 범주로 칠합니다.</p>`;
-      h += `<h4>구문 겹쳐 보기 <span>Y${catList() ? ` · ${COLOR_KO[S.color]} 색으로` : ''}</span></h4><div class="pl" role="menu">${['off', ...LVInsight.LAYERS.map(x => x[0])].map(v => radio('data-syn', v, S.syn === v, v === 'off' ? '끔' : LVInsight.LAYERS.find(x => x[0] === v)[1], synInfo(v))).join('')}</div>`;
-      return h;
+        + `<p class="pop-n">범주에 마우스를 올리면 뜻을 보여 줍니다. ${lg === 'ko' ? '영어' : '한국어'} 문장은 가장 가까운 ${STD_KO[lg]} 범주로 칠합니다.</p>`
+        + `<h4>표시 <span>범주를 어떻게 드러낼까 · 여럿을 함께</span></h4>${fxTiles()}`;
+      return h + `<div class="pop-f">${catList() ? '<button data-open="fx">범주마다 색 · 크기 · 글씨체 · 강조 바꾸기</button>' : ''}<button data-open="unit">성분 계층 · 구 구조 · 어텐션 겹쳐 보기 — 분석 메뉴</button></div>`;
     }
     if (k === 'fx') {
-      const off = !catList();
-      let h = `<h4 id="popTitle">${off ? '표시' : COLOR_KO[S.color] + ' 범주를'} 어떻게 드러낼까 <span>여럿을 함께 켤 수 있습니다</span></h4>`;
-      if (off) h += `<p class="pop-n">표시는 보기에서 고른 품사 · 문장성분의 색을 드러내는 방법입니다. <button class="pop-l" data-color="pos">품사로 보기</button> · <button class="pop-l" data-color="${S.lastSc}">문장성분으로 보기</button></p>`;
-      // one switch per way, each with what it does (the panel has room to say it)
-      h += `<div class="pl fxl" role="group" aria-label="표시 방법">${FX_INFO.map(([f, n, dsc]) => toggle(`data-fx="${f}"`, !off && S.fx[f], FX_ICON[f] + n, dsc, '', off)).join('')}</div>`;
-      if (!off) h += `<h4>범주마다 다르게 <span>흐린 칸도 바꾸면 그 표시가 켜집니다</span></h4>${tuneRows()}`;
-      return h;
+      const h = `<div class="pop-hd"><button class="pop-back" data-open="color" title="보기 메뉴로 돌아가기">‹ 보기</button><h4 id="popTitle">표시 — ${catList() ? COLOR_KO[S.color] + ' ' : ''}범주를 어떻게 드러낼까</h4></div>`;
+      if (!catList()) return h + `<p class="pop-n">표시는 보기에서 고른 품사 · 문장성분의 색을 드러내는 방법입니다. <button class="pop-l" data-color="pos">품사로 보기</button> · <button class="pop-l" data-color="${S.lastSc}">문장성분으로 보기</button></p>`;
+      return h + fxTiles() + `<h4>범주마다 다르게 <span>흐린 칸도 바꾸면 그 표시가 켜집니다</span></h4>${tuneRows()}`;
     }
     if (k === 'read') {
       const figs = S.proj && S.proj.figs && Object.keys(S.proj.figs).length;
-      return `<h4 id="popTitle">읽기 도움</h4><div class="pl" role="menu">
-        ${toggle('data-pa="full"', S.full, '전체화면', '본문과 필기 도구만 — 도구 막대 · 메뉴 · 패널은 숨기기', 'Z')}
-        <div class="psub" role="group" aria-label="전체화면 화면 맞춤">${seg('data-fit', [['tall', '세로 화면'], ['wide', '가로 화면']], S.fit, '화면 맞춤', '전체화면에서 · O')}<p class="pop-n">${FIT_INFO[S.fit]}</p></div>
+      return `<h4 id="popTitle">읽기</h4><div class="pl" role="menu">
         ${toggle('data-pa="paged"', S.paged, '페이지 넘김', '한 쪽씩 나누어 옆으로 쓸어 넘기기 · 끄면 위아래 스크롤', 'B')}
         ${toggle('data-pa="focus"', S.focus, '집중', '고른 문장만 또렷하게, 나머지는 흐리게', 'F')}
         ${toggle('data-pa="tr"', S.showTr, '번역 병기', '문장마다 아래에 번역을 함께 놓기', 'T')}
@@ -726,71 +723,20 @@ LV_FILE('frontend/app.js', function () {
         ${figs ? toggle('data-pa="fig"', S.showFig, '그림·표', 'PDF에서 가져온 그림과 표 펼치기', 'G') : ''}
         <button class="pr" data-pa="speak"><i class="pr-c pr-spk" aria-hidden="true"></i><span class="pr-t"><b>소리 내어 읽기</b><small>고른 문장을 읽어 줍니다</small></span><kbd>R</kbd></button></div>
         <h4>본문 글자 크기</h4><div class="prange"><button data-pa="fsDown" aria-label="본문 글자 작게">A−</button><input type="range" data-range="fs" min="13" max="30" step="1" value="${S.fs}" aria-label="본문 글자 크기"><button data-pa="fsUp" aria-label="본문 글자 크게">A+</button><output data-for="fs">${S.fs}px</output></div>
+        <h4>전체화면 맞춤 <span>${FULL_IC} 단추나 Z로 전체화면</span></h4><div class="pseg-w">${seg('data-fit', [['tall', '세로 화면'], ['wide', '가로 화면']], S.fit, '화면', 'O')}</div><p class="pop-n">${FIT_INFO[S.fit]}</p>
         <div class="pop-f"><button data-pa="panel" data-tab="translate">번역 방식 · 언어 · 내보내기 — 번역 탭</button></div>`;
     }
     return '';
   }
-  /* ---------- 분석 · 보기 · 표시: the panel on the left ----------
-     Three cards that fold open in place, several at once, each header showing what is chosen now. 보기 and 표시 are one group:
-     표시 dresses the categories 보기 picks, so one link above them opens and closes both, and choosing a 보기 while its card is
-     open opens 표시 too, as it becomes usable. Which cards are open is remembered. Wide screens: a column beside the text
-     (« or L folds it away). Phones and tablets: a drawer from the left, opened from the toolbar. The cards hold the same
-     contents (popHTML) and answer to the same handlers (popClick) as the menus did. */
-  const SXS = ['unit', 'color', 'fx'], SXB = { unit: '#sxUnit', color: '#sxColor', fx: '#sxFx' };
-  const SX = Object.assign({ unit: false, color: false, fx: false }, store.get('sx', {}));
-  const narrowNow = () => matchMedia('(max-width: 900px)').matches;
-  const sideShown = () => narrowNow() ? $('#side').classList.contains('open') : !!S.ui.side;
-  function showSide(on) {
-    if (!narrowNow()) return setUi('side', on);
-    $('#side').classList.toggle('open', on); $('#sideScrim').hidden = !on;
-    if (on) { closePop(); $('#lib').classList.remove('open'); }
-    syncSide();
-  }
-  function syncSide() {
-    $('#tgSide').setAttribute('aria-expanded', sideShown());
-    const i = $('#viewMenu [data-ui="side"]'); if (i) i.checked = sideShown();
-  }
-  function sxSet(k, on) { SX[k] = on; store.set('sx', SX); renderSide(true); }
-  // from the colour key, the analysis panel, a hint: show the panel with that card open, and point at it
-  function openSide(k) {
-    closePop(); if (S.full) toggleFull(false);
-    if (!sideShown()) showSide(true);
-    if (k && !SX[k]) sxSet(k, true);
-    const sec = k && $(`#side .sx[data-sx="${k}"]`); if (!sec) return;
-    sec.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash');
-    sec.querySelector('.sx-h').focus({ preventScroll: true });
-  }
-  // the control to give the focus back to after a card is drawn again: the same kind of control with the same data-* marks
-  const ctlKey = el => el.tagName.toLowerCase() + [...el.attributes].filter(a => a.name === 'id' || a.name.startsWith('data-')).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
-  function renderSide(fresh) {
-    const side = $('#side'); if (!side) return;
-    SXS.forEach(k => { const h = $(`#side .sx-h[data-sx="${k}"]`); h.setAttribute('aria-expanded', SX[k]); h.parentNode.classList.toggle('open', SX[k]); $(SXB[k]).hidden = !SX[k]; });
-    const both = SX.color && SX.fx, all = SXS.every(k => SX[k]);
-    $('#sxLink').setAttribute('aria-pressed', both); $('#sxLink em').textContent = both ? '함께 접기' : '함께 펼치기';
-    $('#sideAll').textContent = all ? '모두 접기' : '모두 펼치기';
-    const act = document.activeElement, inside = act && side.contains(act);
-    // a slider being dragged, a colour picker or a list that is open keeps its place: only the numbers change
-    if (!fresh && inside && act.type === 'range') { $$('#side output[data-for=tr]').forEach(o => o.textContent = S.trSize + '%'); return; }
-    if (!fresh && inside && (act.type === 'color' || act.tagName === 'SELECT')) return;
-    const key = inside && act.closest('.sx-b') ? ctlKey(act) : '', at = key ? [...side.querySelectorAll(key)].indexOf(act) : -1;
-    SXS.forEach(k => { const b = $(SXB[k]); b.innerHTML = SX[k] ? popHTML(k).replace(' id="popTitle"', '') : ''; });
-    if (key) { const f = side.querySelectorAll(key)[Math.max(0, at)] || side.querySelector(key); if (f) f.focus({ preventScroll: true }); }
-    pxInfo();
-  }
-  function sideClick(e) {
-    const h = e.target.closest('.sx-h'); if (h) return sxSet(h.dataset.sx, !SX[h.dataset.sx]);
-    if (e.target.closest('#sxLink')) { const on = !(SX.color && SX.fx); SX.color = SX.fx = on; store.set('sx', SX); return renderSide(true); }
-    if (e.target.closest('#sideAll')) { const on = !SXS.every(k => SX[k]); SXS.forEach(k => SX[k] = on); store.set('sx', SX); return renderSide(true); }
-    if (e.target.closest('#foldSide')) return showSide(false);
-    popClick(e);
-  }
-
   const POP = { k: null, a: null, sel: '' };
-  const HEAD = { read: '#hTools' };
+  const HEAD = { unit: '#hUnit', color: '#hColor', fx: '#hColor', read: '#hTools' };
   function openPop(k, a) {
-    if (k !== 'read') return openSide(k);   // 분석 · 보기 · 표시 live in the panel on the left
-    if (POP.k === k && POP.a === a) return closePop();
+    // asked from inside a menu (보기 → 표시, ‹ 보기, → 분석 메뉴): the new one opens under its own toolbar button, or where the last one was
+    // from the colour key below the toolbar: under the menu's own button, so each menu always opens in one place
+    const inner = !!(a && $('#pop').contains(a));
+    if (inner) a = POP.a && POP.a.closest('.toolbar') ? $(HEAD[k]) : POP.a;
+    else if (a && a.closest('#legend') && S.ui.tools && $(HEAD[k]).offsetWidth) a = $(HEAD[k]);
+    else if (POP.k && POP.a === a && HEAD[POP.k] === HEAD[k]) return closePop();   // its button again (also 보기 while 표시 is open)
     $('#viewMenu').hidden = true; $('#moreMenu').hidden = true;
     POP.k = k; POP.a = a || $(HEAD[k]); POP.sel = POP.a && POP.a.id ? '#' + POP.a.id : HEAD[k];
     $$('[data-pop]').forEach(b => b.setAttribute('aria-expanded', b === POP.a));
@@ -834,6 +780,7 @@ LV_FILE('frontend/app.js', function () {
     if (b.dataset.color) return setColor(b.dataset.color);
     if (b.dataset.std) return setStd(b.dataset.std);
     if (b.dataset.syn) return setSyn(b.dataset.syn);
+    if (b.dataset.lay) return setSyn(S.syn === b.dataset.lay ? "off" : b.dataset.lay);
     if (b.dataset.fx) return setFx(b.dataset.fx, !S.fx[b.dataset.fx]);
     if (b.dataset.fit) return setFit(b.dataset.fit);
     switch (b.dataset.pa) {
@@ -856,8 +803,7 @@ LV_FILE('frontend/app.js', function () {
   }
   // one function per choice, shared by the toolbar, its menus, the panel's header and the keyboard
   function setUnit(u) { if (!UNITS.includes(u)) return; S.unit = u; store.set('unit', u); applyView(); markCur(); paintVec(); renderPane(); }
-  // choosing a 보기 while its card is open opens 표시 beside it, now that there are categories to dress
-  function setColor(c) { if (!COLOR_KO[c]) return; const was = S.color; S.color = c; if (SC.includes(c)) S.lastSc = c; store.set('color', c); if (was === 'none' && c !== 'none' && SX.color && !SX.fx) { SX.fx = true; store.set('sx', SX); } applyView(); renderPane(); }
+  function setColor(c) { if (!COLOR_KO[c]) return; S.color = c; if (SC.includes(c)) S.lastSc = c; store.set('color', c); applyView(); renderPane(); }
   // the grammar the colours follow; the marks in the text stay, only the colour rules change
   function setStd(v) {
     if (!STD_KO[v]) return;
@@ -948,18 +894,15 @@ LV_FILE('frontend/app.js', function () {
   function toggleTr() { S.showTr = !S.showTr; if (S.doc) renderReader(); applyView(); if (S.tab === 'translate') renderPane(); }
   function toggleFig() { S.showFig = !S.showFig; store.set('showFig', S.showFig); if (S.doc) renderReader(); applyView(); toast(S.showFig ? '그림·표를 펼쳤습니다.' : '그림·표를 한 줄로 접었습니다.'); }
   function setFs(v) { S.fs = Math.max(13, Math.min(30, Math.round(v))); store.set('fs', S.fs); applyView(); }
-  function showPanel(tab) { closePop(); if (narrowNow() && sideShown()) showSide(false); S.tab = tab || 'analysis'; if (!S.ui.insp) setUi('insp', true); $('#insp').classList.remove('min'); renderPane(); }
+  function showPanel(tab) { closePop(); S.tab = tab || 'analysis'; if (!S.ui.insp) setUi('insp', true); $('#insp').classList.remove('min'); renderPane(); }
   function setUi(key, on) {
     if (key === 'lib' && matchMedia('(max-width: 900px)').matches) { $('#lib').classList.toggle('open', on); return; }
-    if (key === 'side' && narrowNow()) return showSide(on);   // phones and tablets: the drawer
     S.ui[key] = on; store.set('ui', S.ui); applyLayout();
   }
   function applyLayout() {
     const b = document.body;
     b.classList.toggle('no-lib', !S.ui.lib); b.classList.toggle('no-tools', !S.ui.tools); b.classList.toggle('no-insp', !S.ui.insp);
-    b.classList.toggle('no-side', !S.ui.side);
     $$('#viewMenu [data-ui]').forEach(i => i.checked = !!S.ui[i.dataset.ui]);
-    syncSide();
     $('#tgInsp').setAttribute('aria-pressed', !!S.ui.insp);
     document.documentElement.dataset.mode = S.mode;
     $$('#modes button').forEach(x => x.setAttribute('aria-checked', x.dataset.m === S.mode));
@@ -1795,7 +1738,7 @@ LV_FILE('frontend/app.js', function () {
     if (a === 'homeAdd') return homeAdd();
     if (a === 'paste') return pasteDialog();
     if (a === 'dlProj') return downloadProject();
-    if (a === 'help') return dialog('단축키', `<table class="tok"><tr><td><span class="kbd">↑</span> <span class="kbd">↓</span> / <span class="kbd">K</span> <span class="kbd">J</span></td><td>이전·다음 문장(문단)</td></tr><tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>문장 안 이전·다음 단어</td></tr><tr><td><span class="kbd">1</span>–<span class="kbd">7</span></td><td>분석 단위: 글·문단·문장·절·구·단어·형태소</td></tr><tr><td><span class="kbd">C</span></td><td>보기 바꾸기: 없음·품사·문장성분(성분·구·절)</td></tr><tr><td><span class="kbd">M</span></td><td>의미 유사도 켜고 끄기 (분석 메뉴)</td></tr><tr><td><span class="kbd">Y</span></td><td>구문 겹쳐 보기: 끔·구 구조·성분 계층·어텐션</td></tr><tr><td><span class="kbd">W</span></td><td>병렬 구조 켜고 끄기 (문장성분의 성분·구·절에 따라)</td></tr><tr><td><span class="kbd">B</span></td><td>페이지 넘김 켜고 끄기 (켜면 <span class="kbd">←</span> <span class="kbd">→</span> · <span class="kbd">Space</span> · <span class="kbd">PgUp</span> <span class="kbd">PgDn</span>로 넘기기)</td></tr><tr><td><span class="kbd">F</span></td><td>집중 모드</td></tr><tr><td><span class="kbd">Z</span></td><td>전체화면: 본문과 필기 도구만 (Esc로도 끝냄)</td></tr><tr><td><span class="kbd">T</span></td><td>번역 병기</td></tr><tr><td><span class="kbd">G</span></td><td>PDF 그림·표 접기·펼치기</td></tr><tr><td><span class="kbd">-</span> <span class="kbd">=</span></td><td>병기된 번역 글자 작게·크게</td></tr><tr><td><span class="kbd">V</span></td><td>필기: 선택·스크롤</td></tr><tr><td><span class="kbd">N</span> <span class="kbd">H</span> <span class="kbd">U</span> <span class="kbd">S</span></td><td>필기: 메모 · 형광펜 · 밑줄 · 취소선</td></tr><tr><td><span class="kbd">P</span> <span class="kbd">X</span> <span class="kbd">E</span></td><td>필기: 펜 · 텍스트 상자 · 지우개</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> / <span class="kbd">Y</span></td><td>필기 실행 취소 · 다시 실행</td></tr><tr><td><span class="kbd">A</span></td><td>문장 해설</td></tr><tr><td><span class="kbd">R</span></td><td>소리 내어 읽기</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Drive에 저장</td></tr><tr><td><span class="kbd">L</span></td><td>분석 · 보기 · 표시 패널 열고 닫기 (왼쪽)</td></tr><tr><td><span class="kbd">[</span> <span class="kbd">\\</span> <span class="kbd">]</span></td><td>문서함 · 도구 막대 · 분석 패널 접기/펼치기</td></tr><tr><td><span class="kbd">Esc</span></td><td>선택 해제</td></tr></table>`);
+    if (a === 'help') return dialog('단축키', `<table class="tok"><tr><td><span class="kbd">↑</span> <span class="kbd">↓</span> / <span class="kbd">K</span> <span class="kbd">J</span></td><td>이전·다음 문장(문단)</td></tr><tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>문장 안 이전·다음 단어</td></tr><tr><td><span class="kbd">1</span>–<span class="kbd">7</span></td><td>분석 단위: 글·문단·문장·절·구·단어·형태소</td></tr><tr><td><span class="kbd">C</span></td><td>보기 바꾸기: 없음·품사·문장성분(성분·구·절)</td></tr><tr><td><span class="kbd">M</span></td><td>의미 유사도 켜고 끄기 (분석 메뉴)</td></tr><tr><td><span class="kbd">Y</span></td><td>겹쳐 보기 (분석 메뉴): 끔·구 구조·성분 계층·어텐션</td></tr><tr><td><span class="kbd">W</span></td><td>병렬 구조 켜고 끄기 (문장성분의 성분·구·절에 따라)</td></tr><tr><td><span class="kbd">B</span></td><td>페이지 넘김 켜고 끄기 (켜면 <span class="kbd">←</span> <span class="kbd">→</span> · <span class="kbd">Space</span> · <span class="kbd">PgUp</span> <span class="kbd">PgDn</span>로 넘기기)</td></tr><tr><td><span class="kbd">F</span></td><td>집중 모드</td></tr><tr><td><span class="kbd">Z</span></td><td>전체화면: 본문과 필기 도구만 — 도구 막대의 전체화면 단추와 같음 (Esc로도 끝냄)</td></tr><tr><td><span class="kbd">O</span></td><td>전체화면 맞춤: 세로 화면 · 가로 화면 (설정 메뉴)</td></tr><tr><td><span class="kbd">T</span></td><td>번역 병기</td></tr><tr><td><span class="kbd">G</span></td><td>PDF 그림·표 접기·펼치기</td></tr><tr><td><span class="kbd">-</span> <span class="kbd">=</span></td><td>병기된 번역 글자 작게·크게</td></tr><tr><td><span class="kbd">V</span></td><td>필기: 선택·스크롤</td></tr><tr><td><span class="kbd">N</span> <span class="kbd">H</span> <span class="kbd">U</span> <span class="kbd">S</span></td><td>필기: 메모 · 형광펜 · 밑줄 · 취소선</td></tr><tr><td><span class="kbd">P</span> <span class="kbd">X</span> <span class="kbd">E</span></td><td>필기: 펜 · 텍스트 상자 · 지우개</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> / <span class="kbd">Y</span></td><td>필기 실행 취소 · 다시 실행</td></tr><tr><td><span class="kbd">A</span></td><td>문장 해설</td></tr><tr><td><span class="kbd">R</span></td><td>소리 내어 읽기</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Drive에 저장</td></tr><tr><td><span class="kbd">[</span> <span class="kbd">\\</span> <span class="kbd">]</span></td><td>문서함 · 도구 막대 · 분석 패널 접기/펼치기</td></tr><tr><td><span class="kbd">Esc</span></td><td>선택 해제</td></tr></table>`);
     if (!S.proj) { toast('먼저 문서를 여세요.'); return; }
     const md = notesMarkdown();
     try {
@@ -1888,14 +1831,8 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
     });
     $('#reader').addEventListener('mouseleave', () => { if (synActive() && S.syn === 'attn') { hoverKey = ''; paintAttnCur(); } });
     $('#tgInsp').onclick = () => setUi('insp', !S.ui.insp);
-    // 읽기: the toolbar's menu · 분석 · 보기 · 표시: the cards of the panel on the left; the colour key and the analysis panel open them too
-    $('#tgSide').onclick = () => showSide(!sideShown());
-    $('#sideScrim').onclick = () => showSide(false);
-    $('#side').addEventListener('click', sideClick);
-    $('#side').addEventListener('input', e => { if (e.target.dataset.range === 'tr') setTrSize(+e.target.value); else legendInput(e); });
-    $('#side').addEventListener('change', e => { if (!e.target.dataset.range) legendInput(e); });
-    // a phone turned sideways (or a window made wide) puts the drawer away: the column takes over
-    matchMedia('(max-width: 900px)').addEventListener('change', () => { $('#side').classList.remove('open'); $('#sideScrim').hidden = true; syncSide(); });
+    // 분석 · 보기 · 설정: the toolbar's menus (the colour key and the analysis panel open them too) · 전체화면: the icon beside them
+    $('#tgFull').onclick = () => toggleFull(true);
     $$('.toolbar [data-pop]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openPop(b.dataset.pop, b); }));
     $('#pop').addEventListener('click', popClick);
     $('#pop').addEventListener('input', e => { const t = e.target; if (t.dataset.range === 'tr') setTrSize(+t.value); else if (t.dataset.range === 'fs') setFs(+t.value); else legendInput(e); });
@@ -1947,7 +1884,7 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
     document.addEventListener('click', e => { if (!e.target.closest('.top-actions')) { $('#moreMenu').hidden = true; $('#viewMenu').hidden = true; $('#btnView').setAttribute('aria-expanded', false); } });
     $('#btnMore').addEventListener('click', () => { $('#viewMenu').hidden = true; });
     const narrow = () => matchMedia('(max-width: 900px)').matches;
-    $('#btnLib').onclick = () => { if (!narrow()) return setUi('lib', !S.ui.lib); if ($('#lib').classList.toggle('open')) showSide(false); };
+    $('#btnLib').onclick = () => { if (!narrow()) return setUi('lib', !S.ui.lib); $('#lib').classList.toggle('open'); };
     $('#foldLib').onclick = () => narrow() ? $('#lib').classList.remove('open') : setUi('lib', false);
     $('#foldTools').onclick = () => setUi('tools', false);
     $('#foldInsp').onclick = () => setUi('insp', false);
@@ -1967,7 +1904,6 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
   function confirmLeave() { return true; /* local autosave keeps unsaved work; Drive save is explicit */ }
   function onKey(e) {
     if (e.key === 'Escape' && POP.k) { e.preventDefault(); closePop(true); return; }
-    if (e.key === 'Escape' && narrowNow() && sideShown()) { e.preventDefault(); showSide(false); $('#tgSide').focus({ preventScroll: true }); return; }
     if (e.target.closest('input,textarea,select,[contenteditable="true"]') || !$('#dlg').hidden) { if (e.key === 'Escape') $('#dlg').hidden = true; return; }
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); saveToDrive(); return; }
@@ -1976,9 +1912,8 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
     if (/^[1-7]$/.test(k)) { setUnit(UNITS[+k - 1]); return; }
     if (k === 'z') { toggleFull(); return; }
     if (k === 'o') { setFit(); return; }   // O: 전체화면 laid out for a tall or a wide screen
-    if (S.full && (k === 'escape' || k === 'l' || k === '[' || k === ']' || k === '\\')) { toggleFull(false); if (k === 'escape') return; if (k === 'l') { showSide(true); return; } }   // a bar asked for: show the bars again
+    if (S.full && (k === 'escape' || k === '[' || k === ']' || k === '\\')) { toggleFull(false); if (k === 'escape') return; }   // a bar asked for: show the bars again
     if (k === '[') { $('#btnLib').click(); return; }
-    if (k === 'l') { showSide(!sideShown()); return; }   // L: the 분석 · 보기 · 표시 panel on the left
     if (k === ']') { setUi('insp', !S.ui.insp); return; }
     if (k === '\\') { setUi('tools', !S.ui.tools); return; }
     if (k === 'escape') { $('#viewMenu').hidden = true; $('#moreMenu').hidden = true; }
