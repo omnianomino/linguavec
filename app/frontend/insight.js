@@ -408,33 +408,100 @@ LV_FILE('frontend/insight.js', function (G) {
     });
   }
 
-  /* ---------- 성분 구조와 계층: clause → 성분 → 구 → 단어 ---------- */
-  function tree(s) {
-    return cached(s, 'tree', () => {
-      const ch = chunks(s), ko = isKo(s);
-      const phIn = (a, b) => s.phrases.filter(p => p.from >= a && p.to <= b && p.to - p.from >= 1).sort((x, y) => x.from - y.from);
-      const chunkNode = c => {
-        const kids = phIn(c.from, c.to).filter(p => p.to - p.from > 1 || (ko && false)).map(p => ({ t: 'ph', label: p.type, from: p.from, to: p.to }));
-        return { t: 'ch', role: c.role, from: c.from, to: c.to, kids };
-      };
-      const main = { t: 'cl', type: 'main', kids: [], spans: [] }, root = [main];
-      let lastChunk = null, waiting = null, host = main;
-      s.clauses.forEach((c, ci) => {
-        const mine = ch.filter(x => x.cl === ci).map(chunkNode), node = { t: 'cl', type: c.type, kids: mine, spans: [[c.from, c.to]], link: clauseLink(s, c) };
-        if (c.type === 'main') { main.spans.push([c.from, c.to]); main.link = node.link; mine.forEach(k => { main.kids.push(k); if (waiting) { k.kids.unshift(waiting); waiting = null; } }); host = main; }
-        else if (c.type === 'relative') {
-          if (ko) waiting = node;                                   // 관형절 comes before the noun it modifies
-          else if (lastChunk) lastChunk.kids.push(node); else main.kids.push(node);
-        } else if (/^(subordinate|adverbial)$/.test(c.type)) { node.role = 'adverbial'; main.kids.push(node); }
-        else if (/^(noun|quote)$/.test(c.type)) { node.role = c.type === 'quote' ? 'complement' : 'object'; main.kids.push(node); }
-        else { root.push(node); host = node; }
-        if (c.type !== 'relative' || !ko) { const l = mine[mine.length - 1]; if (l) lastChunk = l; }
-        if (ko && c.type !== 'relative' && waiting && mine.length) { mine[0].kids.unshift(waiting); waiting = null; }
-      });
-      if (waiting) main.kids.push(waiting);
-      if (!main.kids.length && root.length > 1) root.shift();
-      return root;
-    });
+  /* ---------- 구문 트리: 절 · 성분 · 구 · 병렬 as one tree over the words ----------
+     Every span hangs under the smallest one that holds it, the longest first: the sentence, a 주절, the 성분 (grown over
+     what modifies them: in Korean a 관형절 or 관형어 joins the word after it, in English a relative clause the word before),
+     병렬 groups and their items, the other 절, then the 구 of two words or more. A span with the same words as the one above
+     it gives that one its name or number instead (주어 · 명사구, ②); one that runs across another is left out. Words no
+     smaller span takes hang from the span itself, so the bottom row reads as the sentence.
+     X says what shows and in what colour: role(s, k) · ph(s, p) · cl(type) → { n, k, fg, bg } or null, par, parTint,
+     folded(s, a, b), font, fit (the width to fit in) */
+  function stree(s, X) {
+    const W = s.words, ko = isKo(s), N = [], num = {}, nx = k => { while (k < W.length && PUNCT(W[k])) k++; return k; };
+    const add = (o, a, b) => { [a, b] = trimP(s, a, b); if (b > a) N.push(Object.assign(o, { a, b, kids: [] })); };
+    const [ra, rb] = trimP(s, 0, W.length), R = { k: 'root', a: ra, b: rb, kids: [] };
+    const us = clauseSpans(s).map(u => { const [a, b] = trimP(s, u.from, u.to); return { type: u.type, a, b }; });
+    let cs = chunks(s).filter(c => c.role).map(c => ({ role: c.role, h: spanHead(s, c.from, c.to, c.role === 'predicate' ? 'v' : 'n'), a: c.from, b: c.to }));
+    const gs = coord(s);
+    // one 성분 that a list runs across: "from Europe | and Asia"
+    gs.forEach(g => { const A = g.items[0][0], B = g.items[g.items.length - 1][1], hit = cs.filter(c => c.a < B && c.b > A);
+      if (hit.length > 1 && hit.every(c => c.role === hit[0].role)) cs = cs.filter(c => !hit.includes(c)).concat({ role: hit[0].role, h: hit[0].h, a: Math.min(...hit.map(c => c.a)), b: Math.max(...hit.map(c => c.b)) }); });
+    for (let go = 1; go;) { go = 0; cs.forEach(c => {
+      const m = ko ? c.role !== 'modifier' && (us.find(u => u.b === c.a && u.type === 'relative') || cs.find(x => x.b === c.a && x.role === 'modifier')) : us.find(u => u.a === nx(c.b) && u.type === 'relative');
+      if (m) { if (ko) c.a = m.a; else c.b = m.b; go = 1; } }); }
+    us.forEach(u => { const c = X.cl(u.type); c && add({ k: 'cl', type: u.type, c }, u.a, u.b); });
+    cs.forEach(x => { const c = X.role(s, x.h); c && add({ k: 'ch', c, role: x.role }, x.a, x.b); });
+    if (X.par) gs.forEach(g => { add({ k: 'par', g }, g.items[0][0], g.items[g.items.length - 1][1]); g.items.forEach(([a, b], i) => add({ k: 'it', g, num: i + 1 }, a, b)); });
+    phrases(s).forEach(p => { const c = X.ph(s, p); c && add({ k: 'ph', c }, p.from, p.to); });
+    const RK = { ch: 2, par: 3, cl: 4, it: 5, ph: 6 }, rk = x => x.k === 'cl' && x.type === 'main' ? 1 : RK[x.k];
+    const put = (p, x) => {
+      for (const c of p.kids) {
+        if (x.k === 'it' && c.a === x.a && c.b === x.b) { c.num = x; return; }   // the number goes on the outermost of the same words
+        if (c.a <= x.a && c.b >= x.b) return put(c, x); if (c.a < x.b && c.b > x.a) return;
+      }
+      if (x.a === p.a && x.b === p.b) {
+        if (x.k === 'it') { p.num = x; return; }
+        if (x.k === 'ph' || x.k === p.k || (x.k === 'cl' && p.k === 'root')) { if (x.k === 'ph' && p.k === 'ch') p.sub = p.sub || x; if (p.k === 'root') p.cl = x; return; }
+      }
+      if (x.k === 'it' && x.b - x.a === 1) { num[x.a] = x; return; }
+      p.kids.push(x);
+    };
+    N.filter(x => x.k !== 'ph' || x.b - x.a > 1).sort((x, y) => (y.b - y.a) - (x.b - x.a) || rk(x) - rk(y) || x.a - y.a).forEach(x => put(R, x));
+    return { R, num };
+  }
+  // the line of each kind, as on the page: 구 under the words, 절 over them
+  const DASH = { VP: '6 3.5', PP: '8 2.5 2 2.5', ADJP: '2 2.5', ADVP: '14 4', subordinate: '7 4', relative: '2 2.5', noun: '8 2.5 2 2.5', adverbial: '15 4', quote: '8 2.5 2 2.5 2 2.5' };
+  const CIRC = n => n <= 20 ? String.fromCharCode(0x245F + n) : '(' + n + ')';
+  const TKEY = '<div class="st-lg" aria-hidden="true"><i style="--c:var(--x-clause)">절</i><i class="ch">성분</i><i style="--c:var(--x-phrase)">구</i><i class="pa" style="--c:var(--x-phrase)">‖ 병렬</i></div>';
+  function treeSVG(s, X) {
+    const { R, num } = stree(s, X), W = s.words, cv = treeSVG.cv || (treeSVG.cv = document.createElement('canvas').getContext('2d'));
+    const tw = (t, f) => { cv.font = f; return cv.measureText(t).width; }, f = v => Math.round(v * 10) / 10;
+    const LF = `15px ${X.font || 'serif'}`, NF = '600 12px system-ui,sans-serif', G = 10, RH = 42, BH = 22, PD = 6;
+    const pc = n => (X.parTint && X.parTint(s, spanHead(s, n.g.items[0][0], n.g.items[0][1], parWant(n.g)), n.g) || {}).fg || 'var(--x-phrase)';
+    const col = n => ({ root: 'var(--ink)', cl: 'var(--x-clause)', ph: 'var(--x-phrase)', w: 'var(--mute)', roof: 'var(--mute)' })[n.k] || (n.k === 'ch' ? n.c.fg : pc(n));
+    // the sentence's pattern, from the 성분 right under it: S-O-V
+    const LET = { subject: 'S', object: 'O', predicate: 'V', complement: 'C', adverbial: 'A' }, P0 = R.kids.filter(n => n.k === 'ch').sort((x, y) => x.a - y.a).map(n => LET[n.role]).filter((l, i, a) => l && l !== a[i - 1]), pat = P0.length < 5 ? P0.join('-') : '';
+    const name = n => n.k === 'root' ? '문장' + (pat ? ' ' + pat : '') : n.k === 'ch' ? n.c.n + (n.sub ? ' · ' + n.sub.c.n : '') : n.k === 'par' ? '‖ ' + (KIND[n.g.kind] || n.g.kind) + ' 병렬' : n.k === 'it' ? KIND[n.g.kind] || '' : n.c ? n.c.n : n.t;
+    let L = 0;
+    const prep = (n, d) => {
+      n.d = d; n.v = [];
+      if (n.k === 'w' || n.k === 'roof') n.bw = tw((n.num ? CIRC(n.num.num) : '') + n.t, LF);
+      else {
+        if (d && X.folded && X.folded(s, n.a, n.b)) n.v = [{ k: 'roof', a: n.a, b: n.b, t: join(s, n.a, n.b) }];
+        else { let k = n.a; const lf = () => { if (!PUNCT(W[k])) n.v.push({ k: 'w', a: k, b: k + 1, t: W[k].t, num: num[k] }); };
+          n.kids.sort((x, y) => x.a - y.a).forEach(c => { for (; k < c.a; k++) lf(); n.v.push(c); k = c.b; }); for (; k < n.b; k++) lf(); }
+        n.bw = tw((n.num ? CIRC(n.num.num) + ' ' : '') + name(n), NF) + 20;
+      }
+      n.v.forEach(c => prep(c, d + 1)); if (n.v.length) L = Math.max(L, d + 1);
+      n.rw = Math.max(n.bw, n.v.reduce((t, c) => t + c.rw, 0) + G * Math.max(0, n.v.length - 1));
+    };
+    const place = (n, x0) => {
+      n.x0 = x0; let x = x0 + (n.rw - (n.v.reduce((t, c) => t + c.rw, 0) + G * Math.max(0, n.v.length - 1))) / 2;
+      n.v.forEach(c => { place(c, x); x += c.rw + G; });
+      const m = n.v.length ? (n.v[0].cx + n.v[n.v.length - 1].cx) / 2 : x0 + n.rw / 2;
+      n.cx = Math.min(Math.max(m, x0 + n.bw / 2), x0 + n.rw - n.bw / 2);
+    };
+    prep(R, 0); if (!R.v.length) return ''; place(R, PD);
+    const Y = n => PD + (n.k === 'w' || n.k === 'roof' ? L : n.d) * RH, nb = n => n.num ? `<tspan style="fill:${pc(n.num)}">${CIRC(n.num.num)}${n.k === 'w' ? '' : ' '}</tspan>` : '';
+    let E = '', B = '';
+    const draw = n => {
+      const y = Y(n), c = col(n), at = `data-a="${n.a}" data-b="${n.b}"`;
+      if (n.k === 'w' || n.k === 'roof') { B += `<text class="lf" ${at}${n.k === 'w' ? ' data-lf' : ''} x="${f(n.cx)}" y="${y + 16}">${nb(n)}${esc(n.t)}</text>`; return; }
+      const x = n.cx - n.bw / 2, dbl = n.k === 'par' || n.type === 'coordinate', da = n.k === 'ph' ? DASH[n.c.k] : n.k === 'cl' ? DASH[n.type] : '';
+      B += `<g class="nd k-${n.k}" ${at} style="--c:${c}${n.k === 'ch' ? ';--f:' + n.c.bg : ''}"><title>${esc(name(n) + ' — ' + join(s, n.a, n.b))}</title><rect x="${f(x)}" y="${y}" width="${f(n.bw)}" height="${BH}" rx="${BH / 2}"${da ? ` stroke-dasharray="${da}"` : ''}/>${dbl ? `<rect class="in" x="${f(x + 2.5)}" y="${y + 2.5}" width="${f(n.bw - 5)}" height="${BH - 5}" rx="${BH / 2 - 2.5}"/>` : ''}<text x="${f(n.cx)}" y="${y + 15.5}">${nb(n)}${esc(name(n))}</text></g>`;
+      if (!n.v.length) return;
+      const yb = y + BH, ym = yb + (RH - BH) / 2 - 3, r = n.v[0];
+      if (r.k === 'roof') E += `<path class="ef" ${at} style="stroke:${c}" d="M${f(n.cx)} ${yb}L${f(r.x0)} ${Y(r)}H${f(r.x0 + r.bw)}Z"/>`;
+      else {
+        const xs = n.v.map(k => k.cx).concat(n.cx);
+        E += `<path class="eb" d="M${f(n.cx)} ${yb}V${ym}M${f(Math.min(...xs))} ${ym}H${f(Math.max(...xs))}"/>`;
+        n.v.forEach(k => { E += `<path class="e" data-a="${k.a}" data-b="${k.b}" style="stroke:${col(k)}" d="M${f(k.cx)} ${ym}V${Y(k) + (k.k === 'w' ? 1 : 0)}"/>`; });
+      }
+      n.v.forEach(draw);
+    };
+    draw(R);
+    const Wd = R.rw + 2 * PD, H = PD + L * RH + 22, sc = X.fit ? Math.max(0.8, Math.min(1, X.fit / Wd)) : 1;
+    return `<svg class="stv" viewBox="0 0 ${f(Wd)} ${H}" width="${f(Wd * sc)}" height="${f(H * sc)}" style="font-family:${esc(X.font || '')}" role="img" aria-label="구문 트리">${E}${B}</svg>`;
   }
 
   /* ---------- 어텐션 관계 (rule-based estimate) ----------
@@ -835,8 +902,8 @@ LV_FILE('frontend/insight.js', function (G) {
   }
 
   /* ---------- the syntax card (pane) ---------- */
-  const SYN = [['coord', '병렬 구조'], ['phrase', '구 구조'], ['tree', '성분 계층'], ['attn', '어텐션']];   // the pane's tabs
-  const LAYERS = SYN.filter(x => x[0] !== 'coord');   // what can be laid over the page; 병렬 is a part of 문장성분
+  const SYN = [['coord', '병렬 구조'], ['phrase', '구 구조'], ['tree', '구문 트리'], ['attn', '어텐션']];   // the pane's tabs
+  const LAYERS = SYN.filter(x => x[0] !== 'coord').map(x => x[0] === 'tree' ? ['tree', '성분 계층'] : x);   // what can be laid over the page (the 성분 frames); 병렬 is a part of 문장성분
   const PAR_NONE = { role: '나란히 이어진 같은 성분 · 구', phrase: '나란히 이어진 구', clause: '대등하게 이어진 절', all: '나란히 이어진 성분 · 구 · 절' };
   const tintStyle = (c, fg, bg) => c ? `${fg}:${c.fg};${bg}:${c.bg}` : '';
   const tintTag = c => c && c.name ? `<span class="tag ct" style="--cc:${c.fg};--cb:${c.bg}">${esc(c.name)}</span>` : '';
@@ -860,17 +927,9 @@ LV_FILE('frontend/insight.js', function (G) {
       const br = (c, ci) => { const phs = s.phrases.filter(p => p.from >= c.from && p.to <= c.to).sort((a, b) => a.from - b.from); let h = '', k = c.from; phs.forEach(p => { if (p.from > k) h += `<span class="bw">${esc(join(s, k, p.from))}</span>`; const t = tint && tint(headWord(s, p)); h += `<span class="bk" data-k="${esc(p.type)}"${t ? ` style="${tintStyle(t, '--pt', '--pc')}"` : ''}><sub>${esc(p.type)}</sub>${esc(join(s, p.from, p.to))}</span>`; k = p.to; }); if (k < c.to) h += `<span class="bw">${esc(join(s, k, c.to))}</span>`; return `<span class="bk cl" data-t="${c.type}"><sub>${c.type === 'main' ? 'S' : "S'"} ${CL[c.type]}</sub>${h}</span>`; };
       body = `<div class="brk">${s.clauses.map(br).join(' ')}</div><p class="muted">NP 명사구 · VP 동사구 · PP 전치사(부사격)구 · ADJP 형용사(관형)구 · ADVP 부사구. 바깥 괄호는 절(S)입니다.${tint ? ' 괄호 색은 지금 보기의 색을 따릅니다.' : ''}</p>`;
     } else if (mode === 'tree') {
-      const node = n => {
-        if (n.t === 'cl') { const lab = n.type === 'main' ? '주절' : CL[n.type]; return `<li class="tn cl"><span class="tl"><b>${lab}</b>${n.link && n.link.f && n.type !== 'main' ? `<small>${n.link.by ? esc(n.link.by) + ' · ' : ''}${esc(n.link.f)}</small>` : ''}</span><ul>${n.kids.map(node).join('')}</ul></li>`; }
-        if (n.t === 'ch') {
-          // one phrase that is the whole chunk folds into the chunk's own label: "주어 · NP  The researcher"
-          const one = n.kids.length === 1 && n.kids[0].t !== 'cl' && n.kids[0].from === n.from && n.kids[0].to === n.to, kids = one ? [] : n.kids;
-          const t = tint && tint(spanHead(s, n.from, n.to, n.role === 'predicate' ? 'v' : 'n'));
-          return `<li class="tn ch" style="--rc:${t ? t.fg : `var(--tr-${n.role || 'modifier'})`}"><span class="tl"><b>${n.role ? ROLE[n.role] : '기타'}${one ? ` <small>${esc(n.kids[0].label)}</small>` : ''}</b><span>${esc(join(s, n.from, n.to))}</span>${t && t.name && X.color !== 'role' ? `<small>${esc(t.name)}</small>` : ''}</span>${kids.length ? `<ul>${kids.map(node).join('')}</ul>` : ''}</li>`;
-        }
-        return `<li class="tn ph"><span class="tl"><b>${esc(n.label)}</b><span>${esc(join(s, n.from, n.to))}</span></span></li>`;
-      };
-      body = `<ul class="tree"><li class="tn root"><span class="tl"><b>문장</b><small>${esc((s.pattern || []).filter(Boolean).join(' / '))}</small></span><ul>${tree(s).map(node).join('')}</ul></li></ul>`;
+      // 구문 트리: the same tree the text unfolds under the chosen sentence (보기 › 문장성분 › 구문 트리)
+      const t = X.tree && treeSVG(s, X.tree);
+      body = t ? `${TKEY}<div class="st-b" data-sid="${esc(s.id)}">${t}</div><p class="muted">마디에 마우스를 올리면 본문의 그 범위가 밝아지고, 마디를 누르면 접고 펼칩니다. 맨 아래 낱말을 누르면 그 낱말을 고릅니다.</p>` : '<p class="muted">켜 둔 성분 · 구 · 절이 이 문장에 없습니다.</p>';
     } else {
       const A = attention(s), qi = X.cur.wi != null && A.toks.includes(X.cur.wi) ? X.cur.wi : null, r = qi != null ? A.toks.indexOf(qi) : -1;
       const row = r >= 0 ? A.M[r] : null, mx = row ? Math.max(...row.filter((v, j) => A.toks[j] !== qi)) : 1;
@@ -920,5 +979,5 @@ LV_FILE('frontend/insight.js', function (G) {
       <p class="muted fine">규칙 기반 추정입니다 — 같은 낱말(어휘 사슬), 앞을 가리키는 지시어, 연결어·요약 표지, 거리를 점수로 매긴 뒤 소프트맥스로 나눈 값으로, 언어 모델의 실제 어텐션 가중치는 아닙니다. 각 ${w}이 다른 ${w}들에 나눠 준 주의를 합하면 100%입니다.</p></div></section>`;
   }
 
-  G.LVInsight = { coord, parallels, phrases, clauseSpans, paintPar, chunks, tree, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
+  G.LVInsight = { coord, parallels, phrases, clauseSpans, paintPar, chunks, treeSVG, TKEY, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
 });
