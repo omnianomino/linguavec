@@ -725,6 +725,7 @@ select,input[type=text],textarea{border-radius:10px}
 .stv .k-ch rect{fill:var(--f);stroke:none}
 .stv .k-root rect{fill:color-mix(in srgb,var(--ink) 9%,var(--paper));stroke:none}
 .stv .nd text{font:600 12px system-ui,sans-serif;fill:var(--c)}
+.stv g.pb text{font:700 7.5px system-ui,sans-serif;text-anchor:middle}
 .stv path{fill:none;stroke-width:1.3;stroke-linejoin:round}
 .stv .eb{stroke:var(--mute);opacity:.4}
 .stv .e{opacity:.65}
@@ -1306,8 +1307,17 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 #reader .cl[data-cx*=b]::before,#reader .ph[data-cx*=a]::after{content:none}
 /* 병렬 on the page: a number in a filled circle before each item, coloured by the height of its 병렬 in the 구문 트리 */
 .pnw{white-space:nowrap}
-.pn::before{content:attr(data-n)}
-.pn{--pnc:var(--ink);display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.55em;height:1.55em;padding:0 .32em;margin:0 .24em 0 .08em;border-radius:99px;color:var(--paper);background:var(--pnc);font:700 .56em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:0;text-indent:0;vertical-align:.55em;user-select:none;-webkit-user-select:none;cursor:default}
+/* half the size it was (user, 2026-12-26), raised like a footnote mark; the shape behind the number (::after) is its kind */
+.pn[data-n]::before{content:attr(data-n)}
+.pn[data-n]{--pnc:var(--ink);position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.3em;height:1.3em;padding:0 .2em;margin:0 .45em 0 .12em;color:var(--paper);font:700 .34em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:0;text-indent:0;vertical-align:1.2em;user-select:none;-webkit-user-select:none;cursor:default}
+.pn[data-n]::after{content:"";position:absolute;inset:0;z-index:-1;box-sizing:border-box;border-radius:99px;background:var(--pnc)}
+.pn[data-k=NP]::after,.pn[data-k=ADJP]::after{border-radius:.14em}
+.pn[data-k=VP]::after,.pn[data-k=ADVP]::after{border-radius:.1em;transform:rotate(45deg) scale(.8)}
+.pn[data-k=ADJP],.pn[data-k=ADVP],.pn[data-k=PP]{color:var(--pnc)}
+.pn[data-k=ADJP]::after,.pn[data-k=ADVP]::after,.pn[data-k=PP]::after{background:var(--paper);border:.14em solid var(--pnc)}
+.pn[data-k=ADVP]::after{border-width:.18em}
+.psk{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 0;font:500 11px var(--ui);color:var(--mute);vertical-align:middle}
+.psk .pn[data-n]{--pnc:var(--mute);font-size:8px;vertical-align:0;margin:0 3px 0 6px}
 `;
   const st = document.createElement('style'); st.id = 'lvStyle'; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);

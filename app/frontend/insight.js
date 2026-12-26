@@ -303,6 +303,10 @@ LV_FILE('frontend/insight.js', function (G) {
   function parallels(s, level) { return level === 'all' ? coord(s) : coord(s).filter(g => (level === 'clause') === (g.kind === 'clause')); }
   const parWant = g => g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v';
   const PL = d => `var(--pl${Math.max(1, Math.min(5, d || 1))})`;
+  // the shape of a 병렬's numbers tells its kind: ● 절 · ■ 명사(구) · ◆ 서술어, hollow for the 구 that modify — □ 형용사(구) ·
+  // ◇ 부사(구) · ○ 전치사구 (style.js draws them on the page from data-k; treeSVG draws the same in the tree)
+  const PSH = { clause: 'o', NP: 's', VP: 'd', ADJP: 's', ADVP: 'd', PP: 'o' }, HOLLOW = k => /^(ADJP|ADVP|PP)$/.test(k);
+  const SKEY = `<span class="psk" aria-hidden="true">${['clause', 'NP', 'VP', 'ADJP', 'ADVP', 'PP'].map(k => `<i class="pn" data-k="${k}" data-n="1"></i>${KIND[k]}`).join(' ')}</span>`;
   const PKEY = `<span class="plk" aria-hidden="true">위${[1, 2, 3, 4, 5].map(d => `<i style="background:${PL(d)}"></i>`).join('')}아래</span>`;
   // the height of each 병렬 in the 구문 트리 (X as for treeSVG): 1 right under the sentence; one the tree leaves out (it
   // crosses another span) stands one below the smallest node that holds it
@@ -332,9 +336,9 @@ LV_FILE('frontend/insight.js', function (G) {
           // the number is drawn by CSS (no text: copying and the page's reading position stay as they were), and it is
           // held to its word in one unbreakable box, so it never stays behind at the end of a line
           const c = cs[i], n = document.createElement('span'), box = document.createElement('span');
-          n.className = 'pn'; n.dataset.n = i + 1; n.setAttribute('aria-hidden', 'true');
+          n.className = 'pn'; n.dataset.n = i + 1; n.dataset.k = g.kind; n.setAttribute('aria-hidden', 'true');
           n.style.setProperty('--pnc', PL(d));
-          n.dataset.tip = `병렬 ${i + 1} / ${g.items.length} · 높이 ${d || 1} · ${c ? c.name : KIND[g.kind] || g.kind}${g.corr ? ' · ' + g.corr : ''}`;
+          n.dataset.tip = `병렬 ${i + 1} / ${g.items.length} · ${KIND[g.kind] || g.kind} 병렬 · 높이 ${d || 1}${c ? ' · ' + c.name : ''}${g.corr ? ' · ' + g.corr : ''}`;
           box.className = 'pnw'; e.before(box); box.append(n, e);
         });
       });
@@ -467,13 +471,12 @@ LV_FILE('frontend/insight.js', function (G) {
   }
   // the line of each kind, as on the page: 구 under the words, 절 over them
   const DASH = { VP: '6 3.5', PP: '8 2.5 2 2.5', ADJP: '2 2.5', ADVP: '14 4', subordinate: '7 4', relative: '2 2.5', noun: '8 2.5 2 2.5', adverbial: '15 4', quote: '8 2.5 2 2.5 2 2.5' };
-  // a number in a filled circle (❶ … ⓴), drawn in the colour of its 병렬's height
-  const CIRC = n => n <= 10 ? String.fromCharCode(0x2775 + n) : n <= 20 ? String.fromCharCode(0x24E0 + n) : '(' + n + ')';
+
   const TKEY = `<div class="st-lg" aria-hidden="true"><i style="--c:var(--x-clause)">절</i><i class="ch">성분</i><i style="--c:var(--x-phrase)">구</i><i class="pa" style="--c:var(--ink)">‖ 병렬</i>${PKEY}</div>`;
   function treeSVG(s, X) {
     const { R, num } = stree(s, X), W = s.words, cv = treeSVG.cv || (treeSVG.cv = document.createElement('canvas').getContext('2d'));
     const tw = (t, f) => { cv.font = f; return cv.measureText(t).width; }, f = v => Math.round(v * 10) / 10;
-    const LF = `15px ${X.font || 'serif'}`, NF = '600 12px system-ui,sans-serif', G = 10, RH = 42, BH = 22, PD = 6;
+    const LF = `15px ${X.font || 'serif'}`, NF = '600 12px system-ui,sans-serif', G = 10, RH = 42, BH = 22, PD = 6, BW = 15;
     // 병렬 and its items take the colour of the group's height; an item's number shows on it, or on the node of the same words
     const DP = parDepth(s, X), pc = n => PL(DP.get(n.g)), own = n => n.k === 'it' ? n : n.num;
     const col = n => ({ root: 'var(--ink)', cl: 'var(--x-clause)', ph: 'var(--x-phrase)', w: 'var(--mute)', roof: 'var(--mute)' })[n.k] || (n.k === 'ch' ? n.c.fg : pc(n));
@@ -483,12 +486,12 @@ LV_FILE('frontend/insight.js', function (G) {
     let L = 0;
     const prep = (n, d) => {
       n.d = d; n.v = [];
-      if (n.k === 'w' || n.k === 'roof') n.bw = tw((n.num ? CIRC(n.num.no) : '') + n.t, LF);
+      if (n.k === 'w' || n.k === 'roof') n.bw = tw(n.t, LF) + (n.num ? BW : 0);
       else {
         if (d && X.folded && X.folded(s, n.a, n.b)) n.v = [{ k: 'roof', a: n.a, b: n.b, t: join(s, n.a, n.b) }];
         else { let k = n.a; const lf = () => { if (!PUNCT(W[k])) n.v.push({ k: 'w', a: k, b: k + 1, t: W[k].t, num: num[k] }); };
           n.kids.sort((x, y) => x.a - y.a).forEach(c => { for (; k < c.a; k++) lf(); n.v.push(c); k = c.b; }); for (; k < n.b; k++) lf(); }
-        n.bw = tw((own(n) ? CIRC(own(n).no) + ' ' : '') + name(n), NF) + 20;
+        n.bw = tw(name(n), NF) + 20 + (own(n) ? BW : 0);
       }
       n.v.forEach(c => prep(c, d + 1)); if (n.v.length) L = Math.max(L, d + 1);
       n.rw = Math.max(n.bw, n.v.reduce((t, c) => t + c.rw, 0) + G * Math.max(0, n.v.length - 1));
@@ -500,13 +503,18 @@ LV_FILE('frontend/insight.js', function (G) {
       n.cx = Math.min(Math.max(m, x0 + n.bw / 2), x0 + n.rw - n.bw / 2);
     };
     prep(R, 0); if (!R.v.length) return ''; place(R, PD);
-    const Y = n => PD + (n.k === 'w' || n.k === 'roof' ? L : n.d) * RH, nb = n => { const o = own(n); return o ? `<tspan style="fill:${pc(o)}">${CIRC(o.no)}${n.k === 'w' ? '' : ' '}</tspan>` : ''; };
+    const Y = n => PD + (n.k === 'w' || n.k === 'roof' ? L : n.d) * RH, badge = (o, x, cy, at = '') => {
+      const k = o.g.kind, c = pc(o), h = HOLLOW(k), sh = PSH[k] || 'o', r = 5.5, m = x + r, q = r + .8;
+      const st = `style="fill:${h ? 'var(--paper)' : c};stroke:${h ? c : 'none'};stroke-width:1.3"`;
+      return `<g class="pb"${at}>${sh === 's' ? `<rect x="${f(x + .6)}" y="${f(cy - r + .6)}" width="9.8" height="9.8" rx="1.6" ${st}/>` : sh === 'd' ? `<path d="M${f(m)} ${f(cy - q)}l${q} ${q}l${-q} ${q}l${-q} ${-q}z" ${st}/>` : `<circle cx="${f(m)}" cy="${f(cy)}" r="${r}" ${st}/>`}<text x="${f(m)}" y="${f(cy + 2.7)}" style="fill:${h ? c : 'var(--paper)'}">${o.no}</text></g>`;
+    };
     let E = '', B = '';
     const draw = n => {
       const y = Y(n), c = col(n), at = `data-a="${n.a}" data-b="${n.b}"`;
-      if (n.k === 'w' || n.k === 'roof') { B += `<text class="lf" ${at}${n.k === 'w' ? ' data-lf' : ''} x="${f(n.cx)}" y="${y + 16}">${nb(n)}${esc(n.t)}</text>`; return; }
+      const o = own(n);
+      if (n.k === 'w' || n.k === 'roof') { const lf = n.k === 'w' ? ' data-lf' : ''; if (o) B += badge(o, n.cx - n.bw / 2, y + 11, ` ${at}${lf}`); B += `<text class="lf" ${at}${lf} x="${f(n.cx + (o ? BW / 2 : 0))}" y="${y + 16}">${esc(n.t)}</text>`; return; }
       const x = n.cx - n.bw / 2, dbl = n.k === 'par' || n.type === 'coordinate', da = n.k === 'ph' ? DASH[n.c.k] : n.k === 'cl' ? DASH[n.type] : '';
-      B += `<g class="nd k-${n.k}" ${at} style="--c:${c}${n.k === 'ch' ? ';--f:' + n.c.bg : ''}"><title>${esc(name(n) + ' — ' + join(s, n.a, n.b))}</title><rect x="${f(x)}" y="${y}" width="${f(n.bw)}" height="${BH}" rx="${BH / 2}"${da ? ` stroke-dasharray="${da}"` : ''}/>${dbl ? `<rect class="in" x="${f(x + 2.5)}" y="${y + 2.5}" width="${f(n.bw - 5)}" height="${BH - 5}" rx="${BH / 2 - 2.5}"/>` : ''}<text x="${f(n.cx)}" y="${y + 15.5}">${nb(n)}${esc(name(n))}</text></g>`;
+      B += `<g class="nd k-${n.k}" ${at} style="--c:${c}${n.k === 'ch' ? ';--f:' + n.c.bg : ''}"><title>${esc(name(n) + ' — ' + join(s, n.a, n.b))}</title><rect x="${f(x)}" y="${y}" width="${f(n.bw)}" height="${BH}" rx="${BH / 2}"${da ? ` stroke-dasharray="${da}"` : ''}/>${dbl ? `<rect class="in" x="${f(x + 2.5)}" y="${y + 2.5}" width="${f(n.bw - 5)}" height="${BH - 5}" rx="${BH / 2 - 2.5}"/>` : ''}${o ? badge(o, n.cx - (n.bw - 20) / 2, y + BH / 2) : ''}<text x="${f(n.cx + (o ? BW / 2 : 0))}" y="${y + 15.5}">${esc(name(n))}</text></g>`;
       if (!n.v.length) return;
       const yb = y + BH, ym = yb + (RH - BH) / 2 - 3, r = n.v[0];
       if (r.k === 'roof') E += `<path class="ef" ${at} style="stroke:${c}" d="M${f(n.cx)} ${yb}L${f(r.x0)} ${Y(r)}H${f(r.x0 + r.bw)}Z"/>`;
@@ -998,5 +1006,5 @@ LV_FILE('frontend/insight.js', function (G) {
       <p class="muted fine">규칙 기반 추정입니다 — 같은 낱말(어휘 사슬), 앞을 가리키는 지시어, 연결어·요약 표지, 거리를 점수로 매긴 뒤 소프트맥스로 나눈 값으로, 언어 모델의 실제 어텐션 가중치는 아닙니다. 각 ${w}이 다른 ${w}들에 나눠 준 주의를 합하면 100%입니다.</p></div></section>`;
   }
 
-  G.LVInsight = { coord, parallels, phrases, clauseSpans, paintPar, chunks, treeSVG, TKEY, PKEY, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
+  G.LVInsight = { coord, parallels, phrases, clauseSpans, paintPar, chunks, treeSVG, TKEY, PKEY, SKEY, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
 });

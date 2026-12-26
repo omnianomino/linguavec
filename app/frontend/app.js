@@ -489,7 +489,7 @@ LV_FILE('frontend/app.js', function () {
   }
   /* 구문 겹쳐 보기: a layer over 품사 · 문장성분 (or over no colours) that borrows their colours */
   const synActive = () => S.syn !== 'off';
-  const parActive = () => !!(S.par && S.color === 'role');   // 병렬 shows only while 보기 is 문장성분
+  const parActive = () => !!(S.par && S.color !== 'none');   // 병렬 shows over 품사 and 문장성분 alike
   const COLOR_KO = { none: '보기 없음', pos: '품사', role: '문장성분' };
   // the words are coloured by category, and 표시 applies: 품사, or 문장성분 with 성분 on
   const colorsOn = () => S.color === 'pos' || S.color === 'role';
@@ -510,26 +510,28 @@ LV_FILE('frontend/app.js', function () {
     const st = catState(S.color, key);
     return { fg: st.fg || (st.bg ? `color-mix(in srgb, ${st.bg} 60%, #000)` : `var(${tvar(c)})`), bg: hlOf(c, st), name: c.n, k: key };
   }
-  // 병렬: what an item is (its name, and its colours in the pane) — 절 by their kind, words and phrases by the item's 성분
-  // (k = its head word). The numbers themselves take the colour of their height in the 구문 트리 (LVInsight.paintPar).
+  // 병렬: what an item is (its name, and its colours in the pane) — 절 by their kind, words and phrases by the 품사 or 성분
+  // of its head word k (whichever 보기 shows). The numbers take their shape from the kind of 병렬 and their colour from its
+  // height in the 구문 트리 (LVInsight.paintPar).
   function parTint(s, k, g) {
     const pick = (m, key, fg) => { const c = key && catList(m).find(x => x.k === key); if (!c) return null; const st = catState(m, key); return { fg: fg || fgOf(c, st), bg: fg ? 'transparent' : hlOf(c, st), name: c.n, on: m === 'clause' || st.on, k: key, m }; };
     if (g && g.kind === 'clause') return pick('clause', catKey('clause', s, k), 'var(--x-clause)') || { fg: 'var(--x-clause)', bg: 'transparent', name: '절', on: true, m: 'clause' };
-    return pick('role', catKey('role', s, k));
+    const m = S.color === 'pos' ? 'pos' : 'role';
+    return pick(m, catKey(m, s, k));
   }
   // how many parallel structures each category heads, for the legend chips while 병렬 is on
   const parMemo = new WeakMap();
   function parallelCounts() {
     if (!S.doc || !parActive()) return {};
     let m = parMemo.get(S.doc); if (!m) parMemo.set(S.doc, m = {});
-    const key = std() + '|' + S.doc.sentences.filter(s => s.px).length;
+    const key = S.color + std() + '|' + S.doc.sentences.filter(s => s.px).length;
     if (m[key]) return m[key];
-    // by layer: how many groups each 성분, kind of 구 and kind of 절 heads
-    const n = { role: {}, phrase: {}, clause: {}, all: 0 }, i = std() === 'ko' ? 0 : 1, inc = (o, k) => { if (k) o[k] = (o[k] || 0) + 1; };
+    // how many groups each 품사 or 성분 (the 보기 shown) heads, and each kind of 절
+    const n = { cat: {}, clause: {}, all: 0 }, inc = (o, k) => { if (k) o[k] = (o[k] || 0) + 1; };
     S.doc.sentences.forEach(s => LVInsight.parallels(s, 'all').forEach(g => {
       const [a, b] = g.items[0], h = LVInsight.spanHead(s, a, b, g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v');
       n.all++;
-      if (g.kind === 'clause') inc(n.clause, catKey('clause', s, h)); else { inc(n.role, catKey('role', s, h)); inc(n.phrase, phKeys(s, { type: g.kind })[i]); }
+      if (g.kind === 'clause') inc(n.clause, catKey('clause', s, h)); else inc(n.cat, catKey(S.color, s, h));
     }));
     return (m[key] = n);
   }
@@ -541,7 +543,7 @@ LV_FILE('frontend/app.js', function () {
     const on = !!(synActive() && S.doc);
     const key = on ? [S.syn, S.color, std(), JSON.stringify(S.cats[S.color] || {}), S.doc.sentences.length, r.childElementCount].join('|') : '';
     if (key !== synKey) { synKey = key; LVInsight.decorate(r, on ? S.doc : null, on ? S.syn : null, on && colorsOn() ? synTint : null); }
-    const pk = parActive() && S.doc ? [std(), JSON.stringify(S.cats), S.doc.sentences.length, S.doc.sentences.filter(s => s.px).length, r.childElementCount].join('|') : '';
+    const pk = parActive() && S.doc ? [S.color, std(), JSON.stringify(S.cats), S.doc.sentences.length, S.doc.sentences.filter(s => s.px).length, r.childElementCount].join('|') : '';
     if (pk !== parKey) { parKey = pk; LVInsight.paintPar(r, pk ? S.doc : null, pk ? 'all' : null, parTint, pk ? treeX(0) : null); }
     paintAttnCur();
   }
@@ -568,7 +570,7 @@ LV_FILE('frontend/app.js', function () {
   function setPar(on) {
     S.par = !!on;
     if (S.par) { S.synCard = 'coord'; store.set('syn', 'coord'); }
-    if (S.par && S.color !== 'role') return setColor('role');
+    if (S.par && S.color === 'none') return setColor('role');
     applyView(); renderPane();
   }
   function relayout() { const a = readAnchor(); renderReader(); keepAnchor(a); renderPane(); }
@@ -681,7 +683,7 @@ LV_FILE('frontend/app.js', function () {
     if (catList()) {
       const P = parallelCounts();
       [S.color].forEach((mode, gi) => {
-        const par = P.role || {}, list = catList(mode), on = list.filter(c => catState(mode, c.k).on), hid = list.length - on.length;
+        const par = P.cat || {}, list = catList(mode), on = list.filter(c => catState(mode, c.k).on), hid = list.length - on.length;
         const name = colorName();
         h += `<button class="lg-h${gi ? ' lg-h3' : ''}"${gi ? '' : ' id="lgColor"'} data-open="color" title="${name}의 범주 — 켜고 끄기는 보기 메뉴">${name}<i>›</i></button>`
           + on.map(c => `<span class="lg key" data-m="${mode}" data-cat="${c.k}" data-tip="${esc(c.d)}" style="${chipLook(c, catState(mode, c.k))}">${c.n}${par[c.k] ? `<em class="par" title="병렬 ${par[c.k]}곳">‖${par[c.k]}</em>` : ''}</span>`).join('')
@@ -690,7 +692,7 @@ LV_FILE('frontend/app.js', function () {
       });
     }
     if (S.sim) { const u = simUnit(); h += `<button class="lg-h" data-open="unit" title="분석 메뉴 — 의미 유사도">의미 유사도<i>›</i></button><span class="lg-t">${(u === '문단' ? S.cur.pid != null : S.cur.sid) ? `고른 ${u}과 뜻이 가까운 ${u}일수록 진하게` : `${u}을 하나 고르면 뜻이 가까운 ${u}이 칠해집니다`}</span>`; }
-    if (parActive()) h += `<span class="lg-t syn-tip"><b>병렬</b> 나란히 이어진 절 · 성분 · 구 앞의 번호 — 색은 구문 트리에서의 높이 ${LVInsight.PKEY}</span>`;
+    if (parActive()) h += `<span class="lg-t syn-tip"><b>병렬</b> 나란히 이어진 말 앞의 번호 — 모양은 종류 ${LVInsight.SKEY} · 색은 구문 트리에서의 높이 ${LVInsight.PKEY}</span>`;
     if (synActive()) h += `<span class="lg-t syn-tip"><b>${SYN_SHORT[S.syn]}</b> ${synTip()}</span>`;
     L.innerHTML = h; L.hidden = !h;
     pxInfo();
@@ -746,7 +748,9 @@ LV_FILE('frontend/app.js', function () {
   const simUnit = () => S.unit === 'doc' || S.unit === 'para' ? '문단' : '문장';
   const FX_INFO = [['hl', '하이라이트', '단어 뒤에 배경색'], ['fg', '글자색', '글자 자체에 색'], ['size', '글자 크기', '범주마다 크게 · 작게'], ['font', '글씨체', '범주마다 명조 · 고딕 · 손글씨 …'], ['em', '강조', '범주마다 굵게 · 밑줄 · 기울임']];
   // 병렬 numbers every 절 · 성분 · 구 joined as equals; the colour of a number is the height of its 병렬 in the 구문 트리
-  const parInfo = () => `나란히 이어진 절 · 성분 · 구 앞에 동그라미 번호 — 색은 구문 트리에서 그 병렬이 놓인 높이 ${LVInsight.PKEY}`;
+  const parInfo = () => `나란히 이어진 절 · 성분 · 구 앞에 번호 — 모양은 병렬의 종류 ${LVInsight.SKEY}, 색은 구문 트리에서 그 병렬이 놓인 높이 ${LVInsight.PKEY}`;
+  // 병렬 구조 hangs under the 보기 chosen, 품사 or 문장성분
+  const parRow = () => { const n = S.par ? parTotal() : 0; return `<div class="psub" role="group" aria-label="${COLOR_KO[S.color]} — 병렬 구조">${toggle('data-pa="par"', S.par, '병렬 구조', parInfo() + (S.par ? ` — 이 글에 ${n ? n + '곳' : '없음'}` : ''), 'W', false, 'tgPar')}</div>`; };
   /* 겹쳐 보기 hangs in the 분석 menu under what it draws: 성분 계층 under 문장 (the 성분 a sentence is built of), 구 구조 under
      구, 어텐션 beside 의미 유사도 (both show how one item stands to the others). One at a time; each borrows the colours of the
      chosen 보기, and none needs that unit to be chosen. */
@@ -793,14 +797,13 @@ LV_FILE('frontend/app.js', function () {
       <div class="pop-f"><button data-pa="panel" data-tab="analysis">분석 패널에서 자세히 보기<kbd>]</kbd></button></div>`;
     if (k === 'color') {
       const sc = S.color === 'role', lg = std();
-      let h = `<h4 id="popTitle">무엇으로 색을 나눌까 <span>C</span></h4><div class="pl" role="menu">${radio('data-color', 'none', S.color === 'none', '보기 없음', '색 없이 원문 그대로')}${radio('data-color', 'pos', S.color === 'pos', '품사', lg === 'ko' ? '명사 · 동사 · 조사 … 학교 문법의 아홉 갈래' : '명사 · 동사 · 전치사 … 영문법의 여덟 갈래와 한정사 · 조동사 · 수사')}${radio('data-color', 'role', sc, '문장성분', '주어 · 서술어 · 목적어 … 문장에서 맡은 일과 그 병렬 구조')}</div>`;
-      // 문장성분 colours each 성분 the way 품사 colours each 품사 (표시 below); 병렬 구조 hangs under it
-      if (sc) { const n = S.par ? parTotal() : 0; h += `<div class="psub" role="group" aria-label="문장성분 — 병렬 구조">${toggle('data-pa="par"', S.par, '병렬 구조', parInfo() + (S.par ? ` — 이 글에 ${n ? n + '곳' : '없음'}` : ''), 'W', false, 'tgPar')}</div>`; }
+      let h = `<h4 id="popTitle">무엇으로 색을 나눌까 <span>C</span></h4><div class="pl" role="menu">${radio('data-color', 'none', S.color === 'none', '보기 없음', '색 없이 원문 그대로')}${radio('data-color', 'pos', S.color === 'pos', '품사', lg === 'ko' ? '명사 · 동사 · 조사 … 학교 문법의 아홉 갈래' : '명사 · 동사 · 전치사 … 영문법의 여덟 갈래와 한정사 · 조동사 · 수사')}${S.color === 'pos' ? parRow() : ''}${radio('data-color', 'role', sc, '문장성분', '주어 · 서술어 · 목적어 … 문장에서 맡은 일')}${sc ? parRow() : ''}</div>`;
+      // 문장성분 colours each 성분 the way 품사 colours each 품사 (표시 below); 병렬 구조 hangs under either
       if (catList()) {
         const P = parallelCounts();
         h += `<div class="pseg-w">${seg('data-std', [['ko', '한국어'], ['en', '영어']], lg, '문법 기준', S.std ? '' : '글에 맞춤')}</div>`;
         [sc ? 'role' : 'pos'].forEach((m, i) => {
-          h += `<h4>${STD_KO[lg]} ${colorName()}의 범주${i ? '' : ' <span>하나를 누르면 그것만 · 더 누르면 함께</span>'}</h4><div class="pchips">${catChips(m, P.role || {})}</div>`
+          h += `<h4>${STD_KO[lg]} ${colorName()}의 범주${i ? '' : ' <span>하나를 누르면 그것만 · 더 누르면 함께</span>'}</h4><div class="pchips">${catChips(m, P.cat || {})}</div>`
             + (CORE_KO[m] ? `<div class="pacts"><button data-m="${m}" data-lg="core">${CORE_KO[m]}</button></div>` : '');
         });
         h += `<p class="pop-n">범주에 마우스를 올리면 뜻을 보여 줍니다. ${lg === 'ko' ? '영어' : '한국어'} 문장은 가장 가까운 ${STD_KO[lg]} 범주로 칠합니다.</p>`;
@@ -1100,7 +1103,7 @@ LV_FILE('frontend/app.js', function () {
       <div class="ctx-u"><button class="ctx-s" data-do="unitStep" data-u="${up || ''}"${up ? ` title="한 단계 크게 — ${UNIT_KO[up]} (${i})"` : ' disabled'} aria-label="한 단계 크게">‹ ${up ? UNIT_KO[up] : ''}</button>
         <button class="ctx-t" id="ctxUnit" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 단위 · 분석 방식">${UNIT_KO[S.unit]} 분석${chev}</button>
         <button class="ctx-s" data-do="unitStep" data-u="${dn || ''}"${dn ? ` title="한 단계 작게 — ${UNIT_KO[dn]} (${i + 2})"` : ' disabled'} aria-label="한 단계 작게">${dn ? UNIT_KO[dn] : ''} ›</button></div>
-      <div class="ctx-c"><button class="ctx-chip" id="ctxColor" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴">${S.color === 'none' ? '보기 없음' : '보기 · ' + COLOR_KO[S.color] + ' · ' + STD_KO[std()]}</button>${parActive() ? `<button class="ctx-chip on" id="ctxPar" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴 — 문장성분의 병렬 구조">병렬</button>` : ''}${synActive() ? `<button class="ctx-chip on" id="ctxSyn" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 겹쳐 보기">구문 · ${SYN_SHORT[S.syn]}</button>` : ''}${PX.on ? '<button class="ctx-chip px" id="ctxPx" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 정밀분석">정밀분석</button>' : ''}${S.sim ? '<button class="ctx-chip px" id="ctxSim" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 의미 유사도">의미 유사도</button>' : ''}</div></div>`;
+      <div class="ctx-c"><button class="ctx-chip" id="ctxColor" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴">${S.color === 'none' ? '보기 없음' : '보기 · ' + COLOR_KO[S.color] + ' · ' + STD_KO[std()]}</button>${parActive() ? `<button class="ctx-chip on" id="ctxPar" data-do="popColor" aria-haspopup="dialog" title="보기 메뉴 — 병렬 구조">병렬</button>` : ''}${synActive() ? `<button class="ctx-chip on" id="ctxSyn" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 겹쳐 보기">구문 · ${SYN_SHORT[S.syn]}</button>` : ''}${PX.on ? '<button class="ctx-chip px" id="ctxPx" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 정밀분석">정밀분석</button>' : ''}${S.sim ? '<button class="ctx-chip px" id="ctxSim" data-do="popUnit" aria-haspopup="dialog" title="분석 메뉴 — 의미 유사도">의미 유사도</button>' : ''}</div></div>`;
   }
 
   function paneAnalysis() {
