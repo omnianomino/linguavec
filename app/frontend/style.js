@@ -1257,7 +1257,7 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .par-on:not(.g-word):not(.g-morph) .paper{line-height:2.15}
 .par-on:not(.g-word):not(.g-morph) .pnw::after{content:"";display:inline-block;width:0;height:1.53em;vertical-align:baseline}   /* a marked word's line reaches up to the top of its mark: on a page's first line the mark stays on that page (above the line, a column turn would leave a sliver of it at the foot of the page before) */
 .g-word .pnw,.g-morph .pnw{display:inline-flex;vertical-align:top;max-width:100%}
-.pi{text-decoration:underline 1px var(--plc);text-underline-offset:var(--plo,-1.04em);text-decoration-skip-ink:none}
+.pi{--pld:color-mix(in oklab,var(--plc) 55%,var(--ink));text-decoration:underline 1px var(--pld);text-underline-offset:var(--plo,-1.04em);text-decoration-skip-ink:none}
 .g-word .pi,.g-morph .pi{vertical-align:top;line-height:1.35}
 /* 구문 트리 선 (보기, L; insight.js paintTreeLine): over each word, and each space between two words of one sentence, a 5 px
    band in the colour of the word's height in the 구문 트리 (--tl; a gradient where the height changes), in the 병렬 lines'
@@ -1273,17 +1273,21 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .tl-on .s .tlsp{margin:0 -1px;padding-left:1px;padding-right:1px}   /* a space's band reaches 1 px over each word beside it (no seam where they meet; the space keeps its width) */
 .tl-on.g-word .s span.w[data-tl],.tl-on.g-morph .s span.w[data-tl]{margin-top:min(0px,calc(.168em - 5px));padding-top:max(0px,calc(5px - .168em));background-image:var(--tl)!important;background-size:100% 5px!important;background-repeat:no-repeat!important;background-position:0 max(0px,calc(.168em - 5px))!important}
 .tl-on.g-word .s .tlsp,.tl-on.g-morph .s .tlsp{vertical-align:top;line-height:1.35;padding-top:max(0px,calc(5px - .209em));background:var(--tl) 0 max(0px,calc(.209em - 5px))/100% 5px no-repeat}
-.tl-on.g-word .s .pi span.w[data-tl],.tl-on.g-morph .s .pi span.w[data-tl]{background-image:linear-gradient(var(--plc),var(--plc)),var(--tl)!important;background-size:100% 1px,100% 5px!important;background-position:0 calc(max(5px,.168em) - 1px),0 max(0px,calc(.168em - 5px))!important}
-.g-word .pi .w,.g-morph .pi .w{background-image:linear-gradient(var(--plc),var(--plc))!important;background-size:100% 1px!important;background-repeat:no-repeat!important;background-position:0 calc(.168em - 1px)!important}
+.tl-on.g-word .s .pi span.w[data-tl],.tl-on.g-morph .s .pi span.w[data-tl]{background-image:linear-gradient(var(--pld),var(--pld)),var(--tl)!important;background-size:100% 1px,100% 5px!important;background-position:0 calc(max(5px,.168em) - 1px),0 max(0px,calc(.168em - 5px))!important}
+.g-word .pi .w,.g-morph .pi .w{background-image:linear-gradient(var(--pld),var(--pld))!important;background-size:100% 1px!important;background-repeat:no-repeat!important;background-position:0 calc(.168em - 1px)!important}
 /* a 병렬 item's mark (절1 · 명2 …) sits just over the letters of the item's first word (≈1.5 px above a Hangul top), its left edge on the word's, and its item's thin line (.pi, an underline raised to the mark's lower edge) comes out of its lower right corner (user, 2026-12-26); the text keeps its spacing.
    The shape is the kind of 병렬 — pill 절 · 전치사구, square 명사 · 형용사, pointed 서술어 · 부사; hollow for the 구 that modify
-   (::after paints the inside) — and the colour (--pnc) its height in the 구문 트리 */
+   (::after paints the inside) — and the colour (--pnc) its height in the 구문 트리. Each has a 1 px outline in a deeper shade
+   of that colour (--pnd), and its item's line is in that shade too, so a mark stands out from the 구문 트리 선 and the
+   highlights in the same pastel colours (user, 2026-12-26: the marks were hard to make out). A filled mark's outline is
+   always dark (it rims a pastel); a hollow one's ring and the line take the text colour's side, so they show on a dark page */
 .pn[data-n]::before{content:attr(data-n)}
-.pn[data-n]{--pnc:var(--ink);position:absolute;left:0;bottom:calc(100% - .4em);z-index:1;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:1.25em;padding:0 .42em;margin:0;border-radius:99px;background:var(--pnc);color:var(--plt);font:700 .42em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-indent:0;white-space:nowrap;user-select:none;-webkit-user-select:none;cursor:default}
-.pn[data-n]::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--pnc)}
+.pn[data-n]{--pnc:var(--ink);--pnd:color-mix(in oklab,var(--pnc) 55%,#000);position:absolute;left:0;bottom:calc(100% - .4em);z-index:1;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:1.25em;padding:0 .42em;margin:0;border-radius:99px;background:var(--pnd);color:var(--plt);font:700 .42em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-indent:0;white-space:nowrap;user-select:none;-webkit-user-select:none;cursor:default}
+.pn[data-n]::after{content:"";position:absolute;inset:1px;z-index:-1;border-radius:inherit;background:var(--pnc)}
+.pn[data-k=VP]::after{inset:1px 1.35px;border-radius:0;clip-path:polygon(0 50%,.44em 0,calc(100% - .44em) 0,100% 50%,calc(100% - .44em) 100%,.44em 100%)}
 .pn[data-k=NP],.pn[data-k=ADJP]{border-radius:.25em}
 .pn[data-k=VP],.pn[data-k=ADVP]{border-radius:0;padding:0 .7em;clip-path:polygon(0 50%,.55em 0,calc(100% - .55em) 0,100% 50%,calc(100% - .55em) 100%,.55em 100%)}
-.pn[data-k=ADJP],.pn[data-k=ADVP],.pn[data-k=PP]{color:color-mix(in srgb,var(--pnc) 45%,var(--ink))}
+.pn[data-k=ADJP],.pn[data-k=ADVP],.pn[data-k=PP]{--pnd:color-mix(in oklab,var(--pnc) 55%,var(--ink));color:var(--pnd)}
 .pn[data-k=ADJP]::after,.pn[data-k=PP]::after{inset:.17em;background:var(--paper)}
 .pn[data-k=ADVP]::after{inset:.18em .3em;background:var(--paper);clip-path:polygon(0 50%,.42em 0,calc(100% - .42em) 0,100% 50%,calc(100% - .42em) 100%,.42em 100%)}
 .psk{--plt:var(--paper);display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 0;font:500 11px var(--ui);color:var(--mute);vertical-align:middle}

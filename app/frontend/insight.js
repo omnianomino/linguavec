@@ -321,9 +321,34 @@ LV_FILE('frontend/insight.js', function (G) {
       return m;
     });
   }
+  // wrap the nodes from a to b (a first; b may lie inside a) in spans made by mk(): one where they are siblings, else one
+  // for each level between them and the node that holds both, so nothing before a or after b is taken in
+  function wrapRun(a, b, mk) {
+    const up = new Set(); for (let x = b; x; x = x.parentElement) up.add(x);
+    let L = a; while (L && !up.has(L)) L = L.parentElement;
+    if (!L) return;
+    const runs = [], wrap = ([x, y]) => { const r = document.createRange(); r.setStartBefore(x); r.setEndAfter(y); r.surroundContents(mk()); };
+    if (L === a || L === b) return wrap([L, L]);
+    let s = a, e = b;
+    while (s.parentElement !== L) {
+      if (!s.previousSibling) { s = s.parentElement; continue; }
+      const P = s.parentElement; runs.push([s, P.lastChild]);
+      let n = P; while (n.parentElement !== L && !n.nextSibling) n = n.parentElement;
+      s = n.nextSibling;
+    }
+    while (e.parentElement !== L) {
+      if (!e.nextSibling) { e = e.parentElement; continue; }
+      const P = e.parentElement; runs.push([P.firstChild, e]);
+      let n = P; while (n.parentElement !== L && !n.previousSibling) n = n.parentElement;
+      e = n.previousSibling;
+    }
+    if (s && e && (s === e || s.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)) runs.push([s, e]);
+    runs.forEach(wrap);
+  }
   function paintPar(root, doc, level, tint, X) {
     root.querySelectorAll('.pnw').forEach(b => { b.querySelectorAll(':scope > .pn').forEach(n => n.remove()); b.replaceWith(...b.childNodes); });
     root.querySelectorAll('.pi').forEach(p => p.replaceWith(...p.childNodes));
+    root.querySelectorAll('.s[data-sid]').forEach(se => { se.lvPar = null; });
     if (!doc || !level) return;
     const byId = {}; doc.sentences.forEach(s => byId[s.id] = s);
     root.querySelectorAll('.s[data-sid]').forEach(se => {
@@ -332,6 +357,7 @@ LV_FILE('frontend/insight.js', function (G) {
       gs.forEach(g => {
         const cs = g.items.map(([a, b]) => tint && tint(s, spanHead(s, a, b, parWant(g)), g)), d = D && D.get(g);
         if (tint && !cs.some(c => c && c.on)) return;   // every category of this group is switched off in the 보기 menu
+        (se.lvPar = se.lvPar || []).push({ a: g.items[0][0], b: g.items[g.items.length - 1][1], h: d || 1 });   // for paintTreeLine
         g.items.forEach(([a, b], i) => {
           let k = a, z = b - 1; while (k < b && PUNCT(s.words[k])) k++; while (z > k && PUNCT(s.words[z])) z--;
           const e = se.querySelector(`.w[data-i="${k}"]`), f = se.querySelector(`.w[data-i="${z}"]`) || e; if (!e) return;
@@ -352,28 +378,28 @@ LV_FILE('frontend/insight.js', function (G) {
             x = j ? x + .3 : ({ o: -.25, d: -.55 })[PSH[p.dataset.k]] || 0; p.style.left = x ? x.toFixed(2) + 'em' : ''; x += +p.dataset.mw;
           });
           // the item's thin line, in the mark's colour from the mark's lower right corner to the item's end (user, 2026-12-26):
-          // one span around the item's words, wrapped at the level where its first and last word meet
-          const up = new Set(); for (let x = f; x && x !== se; x = x.parentElement) up.add(x);
-          let lca = box; while (lca !== se && !up.has(lca)) lca = lca.parentElement;
-          const kid = x => { while (x.parentElement !== lca) x = x.parentElement; return x; };
-          const pi = document.createElement('span'), rg = document.createRange();
-          pi.className = 'pi'; pi.style.setProperty('--plc', PL(d));
-          try { rg.setStartBefore(lca === box ? box : kid(box)); rg.setEndAfter(lca === box ? box : kid(f)); rg.surroundContents(pi); } catch (er) { /* the line is left out */ }
+          // spans around the item's words and nothing else — one where they share a parent, else one per level, so a 구 that
+          // starts before the item ("aims [to reduce waste]") keeps its first words out of the line
+          try { wrapRun(box, f, () => { const pi = document.createElement('span'); pi.className = 'pi'; pi.style.setProperty('--plc', PL(d)); return pi; }); } catch (er) { /* the line is left out */ }
         });
       });
     });
-    // the line is the item's underline raised to the marks' lower edge: measured once, from a mark and its line's baseline
-    const n = root.querySelector('.pnw > .pn'), w = n && n.parentElement;
-    if (w && n.getClientRects().length) {
-      const t = document.createElement('i'); t.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
-      w.before(t); const base = t.getBoundingClientRect().bottom, fs = parseFloat(getComputedStyle(w).fontSize); t.remove();
+    // the line is the item's underline raised to the marks' lower edge: measured once, from a mark and its line's baseline.
+    // The baseline comes from an empty box put just before the mark's word; where that word starts a line the box may stay
+    // at the end of the line before (the line then fell under the words), so a mark counts only if the box sits on its word
+    const t = document.createElement('i'); t.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+    for (const n of [...root.querySelectorAll('.pnw > .pn')].slice(0, 40)) {
+      const w = n.parentElement, e = w.querySelector('.w'); if (!e || !n.getClientRects().length) continue;
+      w.before(t); const tb = t.getBoundingClientRect(), wb = e.getClientRects()[0], fs = parseFloat(getComputedStyle(w).fontSize); t.remove();
+      if (!wb || !fs || Math.abs(tb.left - wb.left) > 2 || tb.bottom < wb.top || tb.bottom > wb.bottom) continue;
       const r = n.getBoundingClientRect(), k = r.height / (n.offsetHeight || r.height) || 1;   // undoes a zoom or scale on the page
-      if (fs) root.style.setProperty('--plo', (((r.bottom - base) / k - 1) / fs).toFixed(3) + 'em');
+      root.style.setProperty('--plo', (((r.bottom - tb.bottom) / k - 1) / fs).toFixed(3) + 'em');
+      break;
     }
   }
 
   /* ---------- 구문 트리 선 (보기, L): the height in the 구문 트리 as one 5 px line over each sentence ----------
-     Over each word, in the 병렬 lines' track (style.js), a band in the colour of the height of the smallest node of the tree that holds it (PL, as the 병렬
+     Over each word, in the 병렬 lines' track (style.js), a band in the colour of the height of the smallest node of the tree that holds it — under a 병렬 drawn on the page, that 병렬's own (PL, as the 병렬
      marks: 1 right under the sentence, red, down to 5 and lower, violet; a word only the sentence itself holds, grey).
      Where the height changes from one word to the next the colour passes over in a gradient, from the middle of the one
      word over the space to the middle of the next (user, 2026-12-26). The spaces carry the line too (.tlsp), so it runs
@@ -396,7 +422,12 @@ LV_FILE('frontend/insight.js', function (G) {
     const F = NodeFilter, pick = n => n.nodeType === 1 ? (n.matches('.w[data-i]') ? F.FILTER_ACCEPT : F.FILTER_SKIP) : (!n.data.trim() && !n.parentElement.closest('.w') ? F.FILTER_ACCEPT : F.FILTER_REJECT);
     root.querySelectorAll('.s[data-sid]').forEach(se => {
       const s = byId[se.dataset.sid]; if (!s) return;
-      const D = wordDepth(s, X), col = k => D[k] ? PL(D[k]) : 'color-mix(in srgb, var(--mute) 40%, #0000)';
+      // where 병렬 is drawn (paintPar runs first and keeps its groups in se.lvPar) every word of a 병렬 — its items and the
+      // and · 와 · commas between them — takes the 병렬's height, the colour of its marks and of their lines, so the two in
+      // one track never disagree (user, 2026-12-26); where one 병렬 stands in another, the inner one's
+      const D = wordDepth(s, X).slice();
+      (se.lvPar || []).slice().sort((x, y) => (y.b - y.a) - (x.b - x.a) || x.h - y.h).forEach(g => { for (let k = g.a; k < g.b; k++) D[k] = g.h; });
+      const col = k => D[k] ? PL(D[k]) : 'color-mix(in srgb, var(--mute) 40%, #0000)';
       // the words in their order and the spaces between them (never the text inside a word)
       const seq = [], tw = document.createTreeWalker(se, F.SHOW_ELEMENT | F.SHOW_TEXT, { acceptNode: pick });
       for (let n; (n = tw.nextNode());) seq.push(n);

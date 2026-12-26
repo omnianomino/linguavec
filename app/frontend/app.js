@@ -760,7 +760,7 @@ LV_FILE('frontend/app.js', function () {
       });
     }
     if (S.sim) { const u = simUnit(); h += `<button class="lg-h" data-open="unit" title="분석 메뉴 — 의미 유사도">의미 유사도<i>›</i></button><span class="lg-t">${(u === '문단' ? S.cur.pid != null : S.cur.sid) ? `고른 ${u}과 뜻이 가까운 ${u}일수록 진하게` : `${u}을 하나 고르면 뜻이 가까운 ${u}이 칠해집니다`}</span>`; }
-    if (tlActive()) h += `<span class="lg-t syn-tip"><b>트리 선</b> 낱말 위 선의 색 — 그 낱말이 구문 트리에서 놓인 높이 ${LVInsight.PKEY} · 높이가 바뀌는 곳은 색이 이어서 바뀝니다</span>`;
+    if (tlActive()) h += `<span class="lg-t syn-tip"><b>트리 선</b> 낱말 위 선의 색 — 그 낱말이 구문 트리에서 놓인 높이(병렬 안은 그 병렬의 높이) ${LVInsight.PKEY} · 높이가 바뀌는 곳은 색이 이어서 바뀝니다</span>`;
     if (parActive()) h += `<span class="lg-t syn-tip"><b>병렬</b> 나란히 이어진 말 앞의 번호 — 모양은 종류 ${LVInsight.SKEY} · 색은 구문 트리에서의 높이 ${LVInsight.PKEY}</span>`;
     if (synActive()) h += `<span class="lg-t syn-tip"><b>${SYN_SHORT[S.syn]}</b> ${synTip()}</span>`;
     L.innerHTML = h; L.hidden = !h;
@@ -818,7 +818,7 @@ LV_FILE('frontend/app.js', function () {
   // 병렬 구조 shows under the 보기 chosen (품사 or 문장성분): the shape of a number is the kind of 병렬, its colour the height in the 구문 트리
   const parRow = () => { const n = S.par ? parTotal() : 0; return toggle('data-pa="par"', S.par, '병렬 구조', S.par ? `이 글에 ${n ? n + '곳' : '없음'}` : '나란히 이어진 말에 번호', 'W', 0, 'tgPar', '나란히 이어진 절 · 성분 · 구 앞에 번호 — 모양은 병렬의 종류, 색은 구문 트리에서의 높이') + (S.par ? `<div class="pkeys">${LVInsight.SKEY}${LVInsight.PKEY}</div>` : ''); };
   // 구문 트리 선 shows under any 보기: over each word, in the 병렬 lines' track, a 5 px line in the colour of its height in the tree, as the 병렬 numbers
-  const tlRow = () => toggle('data-pa="tl"', S.tl, '구문 트리 선', S.tl ? '선 색 = 구문 트리에서의 높이' : '낱말 위에 높이를 색으로', 'L', !S.doc, 'tgTl', '문장마다 낱말 바로 위, 병렬 선 자리에 굵은 선 — 색은 그 낱말이 구문 트리에서 놓인 높이(병렬 번호와 같은 색: 위 빨강 → 아래 보라, 문장에만 딸린 낱말은 회색), 높이가 바뀌는 곳은 색이 그라데이션으로 이어집니다');
+  const tlRow = () => toggle('data-pa="tl"', S.tl, '구문 트리 선', S.tl ? '선 색 = 구문 트리에서의 높이' : '낱말 위에 높이를 색으로', 'L', !S.doc, 'tgTl', '문장마다 낱말 바로 위, 병렬 선 자리에 굵은 선 — 색은 그 낱말이 구문 트리에서 놓인 높이, 병렬 안에서는 그 병렬의 높이(병렬 번호와 같은 색: 위 빨강 → 아래 보라, 문장에만 딸린 낱말은 회색), 높이가 바뀌는 곳은 색이 그라데이션으로 이어집니다');
   // 겹쳐 보기: one layer at a time over the text, in the colours of the chosen 보기
   const layInfo = k => ({ off: '하나를 골라 본문 위에 겹칩니다.', tree: '성분(주어 · 서술어 …)에 밑줄과 이름, 안긴 절은 안쪽 틀', phrase: '구(명사구 · 동사구 …)는 상자, 절은 바깥 틀',
     attn: S.unit === 'doc' ? '문단이 되돌아보는 문단일수록 진하게' : S.unit === 'para' ? '문장이 되돌아보는 문장일수록 진하게' : '단어가 주의를 두는 단어일수록 진하게' })[k];
