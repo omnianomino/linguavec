@@ -1269,35 +1269,62 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .tb-ic:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .tb-ic:active{transform:scale(.95)}
 @media (max-width:900px){.tb-ic{width:38px;height:38px}}
-/* 보기 > 문장성분: 구 under the words and 절 over them, as lines (app.js markSpans) — one colour per layer, apart from the
-   성분 colours, and a pattern per kind. A line runs as far as its 구 or 절 reaches: the ticks (구) and the curved ends (절)
-   show where it begins and ends, one that holds another stands a step farther out, and a 절's arrow points to what it
-   modifies or leans on. A category that is off has no --pat, so its line is not drawn at all. */
-:root{--x-phrase:light-dark(#5b4bdb,#a9a1ff);--x-clause:light-dark(#c0267e,#ff8fca)}
-:root[data-mode=contrast]{--x-phrase:light-dark(#3a1fd1,#b9b0ff);--x-clause:light-dark(#a3005f,#ff9ad2)}
-:root[data-mode=sepia]{--x-phrase:light-dark(#5a4aa8,#b4aae6);--x-clause:light-dark(#a33a6e,#e8a0c4)}
-:root[data-mode=white]{--x-phrase:#5b4bdb;--x-clause:#c0267e}
-:root{--xp-NP:linear-gradient(var(--x-phrase),var(--x-phrase));--xp-VP:repeating-linear-gradient(90deg,var(--x-phrase) 0 6px,transparent 6px 9.5px);
-  --xp-PP:repeating-linear-gradient(90deg,var(--x-phrase) 0 8px,transparent 8px 10.5px,var(--x-phrase) 10.5px 12.5px,transparent 12.5px 15px);
-  --xp-ADJP:repeating-linear-gradient(90deg,var(--x-phrase) 0 2px,transparent 2px 4.5px);--xp-ADVP:repeating-linear-gradient(90deg,var(--x-phrase) 0 14px,transparent 14px 18px);
-  --xk-main:linear-gradient(var(--x-clause),var(--x-clause));--xk-coordinate:linear-gradient(var(--x-clause) 0 1.4px,transparent 1.4px 3px,var(--x-clause) 3px 4.4px);
-  --xk-subordinate:repeating-linear-gradient(90deg,var(--x-clause) 0 7px,transparent 7px 11px);--xk-relative:repeating-linear-gradient(90deg,var(--x-clause) 0 2px,transparent 2px 4.5px);
-  --xk-noun:repeating-linear-gradient(90deg,var(--x-clause) 0 8px,transparent 8px 10.5px,var(--x-clause) 10.5px 12.5px,transparent 12.5px 15px);
-  --xk-adverbial:repeating-linear-gradient(90deg,var(--x-clause) 0 15px,transparent 15px 19px);
-  --xk-quote:repeating-linear-gradient(90deg,var(--x-clause) 0 8px,transparent 8px 10px,var(--x-clause) 10px 12px,transparent 12px 14px,var(--x-clause) 14px 16px,transparent 16px 18.5px)}
+/* 보기 > 문장성분: the syntax tree drawn in the text (app.js markSpans). 구 hang under the words, 절 stand over them; each
+   kind has its own colour (blue–violet for 구, red–orange for 절, apart from the 성분 colours of the words) and its own
+   pattern, so they are told apart without names. A line runs as far as its 구 or 절 reaches: the ticks (구) and the curved
+   ends (절) show where it begins and ends. One that holds another stands a step farther out, and every line drops a stem
+   from its middle onto the line that holds it, so the lines branch like a tree. A double line holds what is joined as
+   equals (병렬). A category that is off is not drawn at all. 이름표 (.l-tag) adds small names and wider steps. */
+:root{--x-phrase:light-dark(#5b4bdb,#a9a1ff);--x-clause:light-dark(#c0267e,#ff8fca);
+  --xpc-NP:light-dark(#4f46e5,#a5b4fc);--xpc-VP:light-dark(#9333ea,#d8b4fe);--xpc-PP:light-dark(#2563eb,#93c5fd);--xpc-ADJP:light-dark(#0d9488,#5eead4);--xpc-ADVP:light-dark(#64748b,#cbd5e1);
+  --xkc-main:light-dark(#9d174d,#f472b6);--xkc-coordinate:light-dark(#db2777,#f9a8d4);--xkc-subordinate:light-dark(#ea580c,#fdba74);--xkc-relative:light-dark(#c026d3,#f0abfc);
+  --xkc-noun:light-dark(#dc2626,#fca5a5);--xkc-adverbial:light-dark(#a16207,#fde047);--xkc-quote:light-dark(#be123c,#fda4af)}
+:root[data-mode=contrast]{--x-phrase:light-dark(#3a1fd1,#b9b0ff);--x-clause:light-dark(#a3005f,#ff9ad2);
+  --xpc-NP:light-dark(#3730a3,#c7d2fe);--xpc-VP:light-dark(#6b21a8,#e9d5ff);--xpc-PP:light-dark(#1e40af,#bfdbfe);--xpc-ADJP:light-dark(#115e59,#99f6e4);--xpc-ADVP:light-dark(#334155,#e2e8f0);
+  --xkc-main:light-dark(#831843,#f9a8d4);--xkc-coordinate:light-dark(#be185d,#fbcfe8);--xkc-subordinate:light-dark(#c2410c,#fed7aa);--xkc-relative:light-dark(#a21caf,#f5d0fe);
+  --xkc-noun:light-dark(#b91c1c,#fecaca);--xkc-adverbial:light-dark(#854d0e,#fef08a);--xkc-quote:light-dark(#9f1239,#fecdd3)}
+:root[data-mode=sepia]{--x-phrase:light-dark(#5a4aa8,#b4aae6);--x-clause:light-dark(#a33a6e,#e8a0c4);
+  --xpc-NP:light-dark(#4b4aa8,#aab0e6);--xpc-VP:light-dark(#7d4aa8,#cbb0e6);--xpc-PP:light-dark(#3f63a8,#a6bfe6);--xpc-ADJP:light-dark(#2f7a6f,#93d6c8);--xpc-ADVP:light-dark(#66707d,#c4cad2);
+  --xkc-main:light-dark(#8a2f55,#e7a3c2);--xkc-coordinate:light-dark(#b9497d,#efb6d0);--xkc-subordinate:light-dark(#b8602e,#ecb98f);--xkc-relative:light-dark(#9c3fa0,#e2b0e5);
+  --xkc-noun:light-dark(#b23c34,#eeaaa3);--xkc-adverbial:light-dark(#8c6a1c,#e6cf86);--xkc-quote:light-dark(#a33648,#ecaab4)}
+:root[data-mode=white]{--x-phrase:#5b4bdb;--x-clause:#c0267e;--xpc-NP:#4f46e5;--xpc-VP:#9333ea;--xpc-PP:#2563eb;--xpc-ADJP:#0d9488;--xpc-ADVP:#64748b;
+  --xkc-main:#9d174d;--xkc-coordinate:#db2777;--xkc-subordinate:#ea580c;--xkc-relative:#c026d3;--xkc-noun:#dc2626;--xkc-adverbial:#a16207;--xkc-quote:#be123c}
+:root{--xp-NP:linear-gradient(var(--xpc-NP),var(--xpc-NP));--xp-VP:repeating-linear-gradient(90deg,var(--xpc-VP) 0 6px,transparent 6px 9.5px);
+  --xp-PP:repeating-linear-gradient(90deg,var(--xpc-PP) 0 8px,transparent 8px 10.5px,var(--xpc-PP) 10.5px 12.5px,transparent 12.5px 15px);
+  --xp-ADJP:repeating-linear-gradient(90deg,var(--xpc-ADJP) 0 2px,transparent 2px 4.5px);--xp-ADVP:repeating-linear-gradient(90deg,var(--xpc-ADVP) 0 14px,transparent 14px 18px);
+  --xk-main:linear-gradient(var(--xkc-main),var(--xkc-main));--xk-coordinate:linear-gradient(var(--xkc-coordinate),var(--xkc-coordinate));
+  --xk-subordinate:repeating-linear-gradient(90deg,var(--xkc-subordinate) 0 7px,transparent 7px 11px);--xk-relative:repeating-linear-gradient(90deg,var(--xkc-relative) 0 2px,transparent 2px 4.5px);
+  --xk-noun:repeating-linear-gradient(90deg,var(--xkc-noun) 0 8px,transparent 8px 10.5px,var(--xkc-noun) 10.5px 12.5px,transparent 12.5px 15px);
+  --xk-adverbial:repeating-linear-gradient(90deg,var(--xkc-adverbial) 0 15px,transparent 15px 19px);
+  --xk-quote:repeating-linear-gradient(90deg,var(--xkc-quote) 0 8px,transparent 8px 10px,var(--xkc-quote) 10px 12px,transparent 12px 14px,var(--xkc-quote) 14px 16px,transparent 16px 18.5px)}
 #reader .xp,#reader .xc{--pat:initial}
-.l-p #reader .xp,.xs-p{padding-bottom:calc(3px + var(--d,0)*5px);background:var(--pat) left bottom/100% 1.6px no-repeat,linear-gradient(var(--x-phrase),var(--x-phrase)) left bottom/var(--tkl,1.6px) 6px no-repeat,linear-gradient(var(--x-phrase),var(--x-phrase)) right bottom/var(--tkr,1.6px) 6px no-repeat}
-#reader .xp[data-cx*=b]{--tkl:0px}#reader .xp[data-cx*=a]{--tkr:0px}
-.l-c #reader .xc,.xs-c{--o:4px;--R:6px;--ct:1.6px;padding-top:calc(10px + var(--h,0)*6px);
-  --el:radial-gradient(circle at 100% 100%,transparent 4.1px,var(--x-clause) 4.5px 5.7px,transparent 6.1px) left var(--o)/var(--R) var(--R) no-repeat;
-  --er:radial-gradient(circle at 0 100%,transparent 4.1px,var(--x-clause) 4.5px 5.7px,transparent 6.1px) right var(--o)/var(--R) var(--R) no-repeat;
-  background:var(--pat) var(--R) var(--o)/calc(100% - 2*var(--R)) var(--ct) no-repeat,var(--el),var(--er)}
-.l-c #reader .xc[data-dir=r],.xs-c[data-dir=r]{--er:conic-gradient(from -135deg at 100% 50%,var(--x-clause) 0 90deg,transparent 90deg) right calc(var(--o) - 3.2px)/7px 8px no-repeat}
-.l-c #reader .xc[data-dir=l],.xs-c[data-dir=l]{--el:conic-gradient(from 45deg at 0 50%,var(--x-clause) 0 90deg,transparent 90deg) left calc(var(--o) - 3.2px)/7px 8px no-repeat}
-.l-c #reader .xc[data-t=coordinate],.xs-c[data-t=coordinate]{--ct:4.4px}
-/* room between the lines of a paragraph for its 구 · 절 lines (--xx, set by the reader) */
+/* 구: a line --d steps under the words; its stem runs down from its middle to the line that holds it (--pd) */
+.l-p #reader .xp,.xs-p{--S:var(--stp,5px);--pp:var(--pd,var(--d,0));--up:calc((var(--pp) - var(--d,0))*var(--S));padding-bottom:calc(var(--bp,3px) + var(--pp)*var(--S));
+  background:var(--pat) left 0 bottom var(--up)/100% var(--lt,1.6px) no-repeat,linear-gradient(var(--lc),var(--lc)) left 0 bottom var(--up)/var(--tkl,1.6px) 6px no-repeat,
+    linear-gradient(var(--lc),var(--lc)) right 0 bottom var(--up)/var(--tkr,1.6px) 6px no-repeat,linear-gradient(var(--lc),var(--lc)) center bottom/var(--stw,1.4px) var(--up) no-repeat}
+#reader .xp[data-cx*=b]{--tkl:0px;--stw:0px}#reader .xp[data-cx*=a]{--tkr:0px}
+/* 병렬: the items hang from a double line in the colour of their kind */
+.l-p #reader .xp[data-g]{--lt:4.2px;--pat:linear-gradient(var(--lc) 0 1.3px,transparent 1.3px 2.9px,var(--lc) 2.9px 4.2px)}
+/* 절: a line --h steps over the words with curved ends; its stem runs up from its middle to the line that holds it (--ph) */
+.l-c #reader .xc,.xs-c{--S:var(--stc,6px);--pp:var(--ph,var(--h,0));--dn:calc((var(--pp) - var(--h,0))*var(--S));--o:calc(4px + var(--dn));--R:6px;--ct:1.6px;padding-top:calc(10px + var(--pp)*var(--S));
+  --el:radial-gradient(circle at 100% 100%,transparent 4.1px,var(--lc) 4.5px 5.7px,transparent 6.1px) left var(--o)/var(--R) var(--R) no-repeat;
+  --er:radial-gradient(circle at 0 100%,transparent 4.1px,var(--lc) 4.5px 5.7px,transparent 6.1px) right var(--o)/var(--R) var(--R) no-repeat;
+  background:var(--pat) var(--R) var(--o)/calc(100% - 2*var(--R)) var(--ct) no-repeat,var(--el),var(--er),linear-gradient(var(--lc),var(--lc)) center 4px/var(--stw,1.4px) var(--dn) no-repeat}
+.l-c #reader .xc[data-dir=r],.xs-c[data-dir=r]{--er:conic-gradient(from -135deg at 100% 50%,var(--lc) 0 90deg,transparent 90deg) right calc(var(--o) - 3.2px)/7px 8px no-repeat}
+.l-c #reader .xc[data-dir=l],.xs-c[data-dir=l]{--el:conic-gradient(from 45deg at 0 50%,var(--lc) 0 90deg,transparent 90deg) left calc(var(--o) - 3.2px)/7px 8px no-repeat}
+.l-c #reader .xc[data-t=coordinate],.xs-c[data-t=coordinate]{--ct:2.8px}
+.l-c #reader .xc[data-g]{--lc:var(--x-clause);--pat:linear-gradient(var(--lc) 0 1.4px,transparent 1.4px 3px,var(--lc) 3px 4.4px);--ct:4.4px}
+/* the 구 and the 절 under the pointer light up as far as they reach */
+.l-p #reader .xp.xh{background-color:color-mix(in srgb,var(--lc) 11%,transparent);border-radius:3px}.l-c #reader .xc.xh{background-color:color-mix(in srgb,var(--lc) 6%,transparent);border-radius:3px}
+/* 이름표: each name sits at the start of its line (a 구's hangs from the marker .xl); with 이름표 off, the line under the pointer shows its own */
+.l-tag #reader{--stp:11px;--stc:12px;--bp:7px;--xt:5px}
+.l-p #reader .xl{position:relative}.l-tag.l-c #reader .xc[data-lb],.l-c #reader .xc.xh[data-lb]{position:relative}
+.l-tag.l-p #reader .xl::after,.l-p #reader .xh>.xl::after,.l-tag.l-c #reader .xc[data-lb]::before,.l-c #reader .xc.xh[data-lb]::before{content:attr(data-lb);position:absolute;z-index:1;font:700 9px/10px system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:0;text-indent:0;font-style:normal;text-decoration:none;color:var(--lc);background:var(--paper);padding:0 3px;border-radius:4px;white-space:nowrap;pointer-events:none}
+.l-p #reader .xl::after{left:4px;top:calc(100% + var(--bp,3px) + var(--d,0)*var(--S) - 4.2px)}
+.l-c #reader .xc[data-lb]::before{left:calc(var(--R) + 1px);top:calc(var(--o) - 4.2px)}
+/* room between the lines of a paragraph for its tree (--xh steps over, --xd under the words, set by the reader) */
 .paper{--lhb:1.9em}:root[data-mode=sepia] .paper{--lhb:2em}.g-word .paper,.g-morph .paper{--lhb:2.9em}
-#reader .para[style*="--xx"]{line-height:calc(var(--lhb) + 2*max(0px,var(--xx) - .3em))}
+#reader .para[style*="--xd"]{--xx:max(calc(min(var(--xh),1)*(4px + var(--xt,0px)) + var(--xh)*var(--stc,6px)),calc(min(var(--xd),1)*(var(--bp,3px) - 5px + var(--xt,0px)) + var(--xd)*var(--stp,5px)));line-height:calc(var(--lhb) + 2*max(0px,var(--xx) - .3em))}
 /* the unit outlines of 구 and 절 give way to the lines; a piece that goes on from a cut one has no second label */
 .l-p.g-phrase #reader .ph{border-bottom:0}.l-p.g-phrase #reader .ph::after{content:none}
 .l-c.g-clause #reader .cl{border:0;padding:0;margin:0}.l-c.g-clause #reader .cl::before{content:none}
@@ -1305,6 +1332,7 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 /* the pictures of the lines in the chips and the menu */
 .xs{display:inline-block;flex:none;width:24px;height:0;vertical-align:middle;box-sizing:content-box}
 .xs-p{--d:0;height:5px}.xs-c{--h:0;height:2px}
+.xs-tag{display:inline-block;font:700 9px/12px system-ui,sans-serif;font-style:normal;color:var(--xpc-NP);border:1px solid currentColor;border-radius:4px;padding:0 3px;margin-right:8px;vertical-align:1px}
 .xs-r{height:10px;border-radius:3px;background:linear-gradient(90deg,var(--r-subject) 0 34%,var(--r-predicate) 34% 67%,var(--r-object) 67%)}
 .pr-t b .xs{margin-right:8px;vertical-align:-1px}.pr-t b .xs-c{vertical-align:2px}
 .legend .lg-h3{margin-left:6px;padding-left:12px;border-left:1px solid #ffffff2a}
