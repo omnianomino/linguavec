@@ -1325,20 +1325,22 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 :root[data-mode=white]{--x-phrase:#5b4bdb;--x-clause:#c0267e}
 #reader .cl[data-cx*=b]::before,#reader .ph[data-cx*=a]::after{content:none}
 /* 병렬 on the page: a number in a filled circle before each item, coloured by the height of its 병렬 in the 구문 트리 */
-.pnw{white-space:nowrap}
-/* a 병렬 item's mark (절1 · 명2 …): raised like a footnote and halved twice by the user (2026-12-26) — at that size the label is read from its hover tip.
+.pnw{white-space:nowrap;position:relative}
+.par-on:not(.g-word):not(.g-morph) .paper{line-height:2.2}   /* room above each line for the marks */
+.g-word .pnw,.g-morph .pnw{display:inline-flex;vertical-align:top}
+/* a 병렬 item's mark (절1 · 명2 …) sits above the item's first word, its left edge on the word's (user, 2026-12-26), so the text keeps its spacing; held to the word by .pnw.
    The shape is the kind of 병렬 — pill 절 · 전치사구, square 명사 · 형용사, pointed 서술어 · 부사; hollow for the 구 that modify
    (::after paints the inside) — and the colour (--pnc) its height in the 구문 트리 */
 .pn[data-n]::before{content:attr(data-n)}
-.pn[data-n]{--pnc:var(--ink);position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:1.25em;padding:0 .42em;margin:0 .8em 0 .2em;border-radius:99px;background:var(--pnc);color:var(--plt);font:700 .21em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-indent:0;white-space:nowrap;vertical-align:1.9em;user-select:none;-webkit-user-select:none;cursor:default}
+.pn[data-n]{--pnc:var(--ink);position:absolute;left:0;bottom:100%;z-index:1;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:1.25em;padding:0 .42em;margin:0 0 .2em;border-radius:99px;background:var(--pnc);color:var(--plt);font:700 .42em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:-.02em;text-indent:0;white-space:nowrap;user-select:none;-webkit-user-select:none;cursor:default}
 .pn[data-n]::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--pnc)}
 .pn[data-k=NP],.pn[data-k=ADJP]{border-radius:.25em}
 .pn[data-k=VP],.pn[data-k=ADVP]{border-radius:0;padding:0 .7em;clip-path:polygon(0 50%,.55em 0,calc(100% - .55em) 0,100% 50%,calc(100% - .55em) 100%,.55em 100%)}
 .pn[data-k=ADJP],.pn[data-k=ADVP],.pn[data-k=PP]{color:color-mix(in srgb,var(--pnc) 45%,var(--ink))}
-.pn[data-k=ADJP]::after,.pn[data-k=PP]::after{inset:.22em;background:var(--paper)}
-.pn[data-k=ADVP]::after{inset:.24em .4em;background:var(--paper);clip-path:polygon(0 50%,.42em 0,calc(100% - .42em) 0,100% 50%,calc(100% - .42em) 100%,.42em 100%)}
+.pn[data-k=ADJP]::after,.pn[data-k=PP]::after{inset:.17em;background:var(--paper)}
+.pn[data-k=ADVP]::after{inset:.18em .3em;background:var(--paper);clip-path:polygon(0 50%,.42em 0,calc(100% - .42em) 0,100% 50%,calc(100% - .42em) 100%,.42em 100%)}
 .psk{--plt:var(--paper);display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 0;font:500 11px var(--ui);color:var(--mute);vertical-align:middle}
-.psk .pn[data-n]{--pnc:var(--mute);font-size:9px;vertical-align:0;margin:0 3px 0 7px}
+.psk .pn[data-n]{position:relative;left:auto;bottom:auto;--pnc:var(--mute);font-size:9px;vertical-align:0;margin:0 3px 0 7px}
 `;
   const st = document.createElement('style'); st.id = 'lvStyle'; st.textContent = css;
   (document.head || document.documentElement).appendChild(st);

@@ -28,7 +28,7 @@
   const me = document.currentScript;
   const base = me && me.src ? me.src.replace(/frontend\/boot\.js(?:[?#].*)?$/, '') : '';
   const web = !!G.LV_BOOT;
-  const BUILD = '27c96e6419';                                       // filled in the GitHub Pages copy when the files are copied there; empty here
+  const BUILD = '4695a13fcb';                                       // filled in the GitHub Pages copy when the files are copied there; empty here
   const ver = BUILD ? '?v=' + BUILD : '';
   LV.WEB_APP = 'https://script.google.com/macros/s/AKfycbyeuG2LqJ3M0QQ1CUwwSkBCZK7BtbUm6pH_zuxhs_VvFMSo-UpwpP03At5nB4-EgzLNRw/exec';   // the address general users open
   LV.SHORT = 'https://omnianomino.github.io/linguavec/';   // the short address (GitHub Pages) that opens LV.WEB_APP
