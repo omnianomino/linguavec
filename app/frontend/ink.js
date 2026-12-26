@@ -174,6 +174,8 @@ LV_FILE('frontend/ink.js', function () {
   function layer(para) {
     let L = $(':scope > .ink-layer', para);
     if (!L) { L = document.createElement('div'); L.className = 'ink-layer'; L.innerHTML = '<svg class="ink-svg"></svg>'; para.appendChild(L); }
+    // a paragraph with pen marks is always drawn: style.js skips paragraphs far from the screen, and a mark may reach past its own
+    para.classList.add('inked');
     return L;
   }
   const paraEl = pid => R().querySelector(`.para[data-pid="${pid}"]`);
@@ -203,10 +205,14 @@ LV_FILE('frontend/ink.js', function () {
     const r = R(); if (!r) return;
     const d = ink(), has = !!(d && r.querySelector('.para'));
     const dock = $('#inkdock'); if (dock) dock.hidden = !has;
+    const was = $$('.para.inked', r);
     $$('.ink-layer', r).forEach(e => e.remove());
     $$('.w[data-mk]', r).forEach(w => { w.removeAttribute('data-mk'); w.style.backgroundImage = ''; w.style.textDecoration = ''; });
-    if (!has) return;
-    const fs = fsPx();
+    if (has) draw();
+    was.forEach(p => { if (!p.querySelector(':scope > .ink-layer')) p.classList.remove('inked'); });
+  }
+  function draw() {
+    const r = R(), d = ink(), fs = fsPx();
     // text markup
     const acc = new Map();
     d.marks.forEach(m => m.k.forEach(key => {

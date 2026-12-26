@@ -437,9 +437,20 @@ LV_FILE('frontend/app.js', function () {
     dialog(f.label || (f.kind === 'table' ? '표' : '그림'), `<div class="fig-zoom"><img src="${f.src}" alt=""></div>${f.caption ? `<p class="muted">${esc(f.caption)}</p>` : ''}`, [['닫기', null, 'primary']]);
     $('#dlg .dlg-box').classList.add('wide');
   }
+  // the paragraph's length in em (a Hangul or CJK letter is about 1 em wide, other letters about half): style.js gives a
+  // paragraph that is not drawn yet a height from it (with the text's width in em, --col)
+  const paraEm = p => Math.round(p.sids.reduce((a, id) => { const t = (sentById(id) || {}).text || ''; return a + t.length * .55 + (t.match(/[\u1100-\u11ff\u3130-\u318f\u3000-\u9fff\uac00-\ud7a3]/g) || []).length * .45; }, 0) * (S.showTr ? 1.9 : 1));
+  let shown = null;
   function renderReader() {
     const r = $('#reader');
-    if (!S.doc) return welcome();
+    if (!S.doc) { shown = null; return welcome(); }
+    // built again (a translation shown, 정밀분석, 그림·표): the sentence at the top of the screen stays where it was
+    let a = null;
+    if (shown === S.doc && !(window.LVPager && LVPager.on())) {
+      const pa = readAnchor(), vt = viewTop(), se = pa && [...pa[0].querySelectorAll('.s[data-sid]')].find(e => e.getBoundingClientRect().bottom > vt);
+      a = se ? [`.s[data-sid="${CSS.escape(se.dataset.sid)}"]`, se.getBoundingClientRect().top - vt] : pa && [`.para[data-pid="${pa[0].dataset.pid}"]`, pa[1]];
+    }
+    shown = S.doc;
     const first = S.doc.paragraphs[0] && sentById(S.doc.paragraphs[0].sids[0]);
     const html = first && first.heading && first.text.trim() === S.proj.title.trim() ? [] : [`<h1>${esc(S.proj.title)}</h1>`];
     // list items ("• 각 장은 …", "1. …") are paragraphs of their own but stand one under the other, as in the original:
@@ -449,10 +460,11 @@ LV_FILE('frontend/app.js', function () {
     S.doc.paragraphs.forEach((p, pi) => {
       if (p.fig) { html.push(figHTML(p, pi)); return; }
       const li = isLi(p) ? ' li' + (isLi(S.doc.paragraphs[pi + 1]) ? ' li-next' : '') : '';
-      html.push(`<div class="para${p.heading ? ' h' : ''}${li}" data-pid="${pi}">${p.sids.map(id => sentHTML(sentById(id))).join(' ')}</div>`);
+      html.push(`<div class="para${p.heading ? ' h' : ''}${li}" data-pid="${pi}" style="--n:${paraEm(p)}">${p.sids.map(id => sentHTML(sentById(id))).join(' ')}</div>`);
     });
     synKey = parKey = tlKey = ''; r.innerHTML = html.join('');
     applyView(); markCur(); paintVec();
+    const ne = a && r.querySelector(a[0]); if (ne) keepAnchor([ne, a[1]]);
     if (window.LVPager) LVPager.refresh();
     if (S.showTr) fillMissingTr();
     LVInk.paint();
@@ -473,6 +485,9 @@ LV_FILE('frontend/app.js', function () {
     document.documentElement.style.setProperty('--trs', (S.trSize / 100) + 'em');
     const rg = $('#trRange'); if (rg) { rg.value = S.trSize; $('#trRangeV').textContent = S.trSize + '%'; }
     const pv = $('#trPrev'); if (pv) pv.style.fontSize = 'calc(var(--fs) * ' + S.trSize + ' / 100)';
+    // the text's width in em, for the height of paragraphs not drawn yet (style.js); set only when it changed, as it reaches every word
+    const rd = $('#reader'), col = String(Math.max(8, Math.round(rd.clientWidth / S.fs)));
+    if (rd.style.getPropertyValue('--col') !== col) rd.style.setProperty('--col', col);
     renderLegend();
     if (window.LVPager) LVPager.refresh();   // letters, colours or the key row changed: the pages are laid out again
   }
@@ -642,7 +657,6 @@ LV_FILE('frontend/app.js', function () {
   }
   // 구문 트리 선 (L): one 5 px line over each sentence (in the 병렬 lines' track), each word in the colour of its height in the 구문 트리 (LVInsight.paintTreeLine)
   function setTl(on) { S.tl = !!on; applyView(); }
-  function relayout() { const a = readAnchor(); renderReader(); keepAnchor(a); renderPane(); }
   /* 구문 트리 (분석 › 문장, D): the chosen sentence's 절 · 성분 · 구 · 병렬 as one tree, unfolded under its paragraph
      with the words in their order along the bottom (LVInsight.treeSVG). Pointing at a node lights its words in the text,
      pointing at a word lights its path in the tree; a click folds a node (its words under a triangle) or opens it, a click
@@ -1320,7 +1334,6 @@ LV_FILE('frontend/app.js', function () {
   /* Which way sentences are translated now: 'ai', 'open' (the open-source model; web edition only) or 'basic'.
      Without an AI, 'ai' is not on offer; a choice that is not on offer here falls back to the default. */
   function trMode() { if (S.trMode === 'open' && OPEN()) return 'open'; return !S.status.ai || S.trMode === 'basic' ? 'basic' : 'ai'; }
-  function basicMode() { return trMode() === 'basic'; }
   function canBasic(t, s) { return !!(window.LVTranslate && s && t === 'ko' && s.lang === 'en'); }
   function basicRes(s) {
     let r = basicMemo.get(s.text);
@@ -1828,7 +1841,7 @@ LV_FILE('frontend/app.js', function () {
     if (on) { PX.failed.clear(); PX.errs = 0; PX.pause = 0; }
     if (S.doc) {
       if (on) pxApplyStored(); else S.doc.sentences.forEach(s => LVEngine.restore(s));
-      const y = $('#readerWrap').scrollTop; renderReader(); $('#readerWrap').scrollTop = y; renderPane();
+      renderReader(); renderPane();
     }
     if (!quiet) toast(on ? `정밀분석을 켰습니다 — 화면에 보이는 문장부터 ${T('ai')}가 다시 분석해 본문에 적용합니다.` : '자체 분석으로 돌아왔습니다. 정밀분석 결과는 문서에 보관됩니다.', 4500);
     renderLegend(); if (!S.doc) renderPane(); pxPump();

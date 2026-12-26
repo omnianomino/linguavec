@@ -179,6 +179,16 @@ kbd{font:12px "IBM Plex Sans KR";border:1px solid var(--line);border-bottom-widt
 .para{position:relative;margin:0 0 1.1em;border-radius:6px;transition:background .15s}
 .para.h{font-weight:600;font-size:1.12em;margin-top:1.4em}
 .para.li-next{margin-bottom:.2em}
+/* A long text (2026-12-27): in the scroll view a paragraph far from the screen is not drawn until it comes near, so a change of
+   보기 · 병렬 · 트리 선 lays out only what is on screen (a 900-sentence text: 0.3–1.2 s a change, now under 0.25 s). A paragraph
+   not drawn yet is as tall as its length says (--n, app.js paraEm, over the text's width --col); once drawn, as it was.
+   The browser's find still finds it. What is drawn past a paragraph's edge (병렬 marks over its first line, the chosen
+   word's outline) stays visible through overflow-clip-margin, so only browsers that have it skip anything; not pictures and
+   tables (a wide table may reach far past), not paragraphs with pen marks (ink.js .inked), not the page view (pager.js).
+   Such a paragraph holds its last 번역 병기 line's lower margin, which elsewhere joins the paragraph's own: it is taken away
+   where the paragraph has no padding to keep it in (every unit but 문단), so the space under the paragraph stays the same. */
+@supports (content-visibility:auto) and (overflow-clip-margin:1px){body:not(.paged) #reader>.para:not(.fig):not(.inked){content-visibility:auto;contain-intrinsic-block-size:auto calc((var(--n,300) / var(--col,36) + 1) * 1lh);overflow-clip-margin:2em}
+body:not(.paged):not(.g-para):not(.ua-doc) #reader>.para:not(.fig):not(.inked)>.tr:last-child{margin-bottom:0}}
 .s{scroll-margin-top:90px;border-radius:4px;transition:background .15s,opacity .2s;cursor:text}
 .w{border-radius:3px;cursor:pointer}
 .w:hover{box-shadow:0 2px 0 var(--focus)}

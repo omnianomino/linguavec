@@ -322,12 +322,14 @@ LV_FILE('frontend/insight.js', function (G) {
     });
   }
   // wrap the nodes from a to b (a first; b may lie inside a) in spans made by mk(): one where they are siblings, else one
-  // for each level between them and the node that holds both, so nothing before a or after b is taken in
+  // for each level between them and the node that holds both, so nothing before a or after b is taken in.
+  // The nodes are moved by hand, not with a Range: every Range stays alive until it is collected, and while it lives each
+  // change to the page updates it, so the thousands a long text made slowed every later repaint (the tree line up to 1 s)
   function wrapRun(a, b, mk) {
     const up = new Set(); for (let x = b; x; x = x.parentElement) up.add(x);
     let L = a; while (L && !up.has(L)) L = L.parentElement;
     if (!L) return;
-    const runs = [], wrap = ([x, y]) => { const r = document.createRange(); r.setStartBefore(x); r.setEndAfter(y); r.surroundContents(mk()); };
+    const runs = [], wrap = ([x, y]) => { const w = mk(); x.before(w); for (let n = x, nx; n; n = nx) { nx = n === y ? null : n.nextSibling; w.append(n); } };
     if (L === a || L === b) return wrap([L, L]);
     let s = a, e = b;
     while (s.parentElement !== L) {

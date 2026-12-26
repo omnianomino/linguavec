@@ -468,8 +468,76 @@ LV_FILE('gas/web.js', function (G) {
     }
     if (note) return t;
     const r = out.join('\n');
-    if (deep) try { new Function('return ' + r); } catch (e) { if (e instanceof SyntaxError) return lean(n, t, false); }
+    if (deep) {
+      try { const p = pack(r); new Function('return ' + p); return p; } catch (e) { /* kept as the lines above left it */ }
+      try { new Function('return ' + r); } catch (e) { if (e instanceof SyntaxError) return lean(n, t, false); }
+    }
     return r;
+  }
+  /* Since 2026-12-27 (the copy was 20 bytes under its limit) a script also loses, in its code only, the spaces next to a
+     bracket, comma or operator ("x = f(a, b)" → "x=f(a,b)") and the notes left inside a line; the lines stay as they are.
+     Strings, `…` text and regular expressions are copied as they are: a / is taken for a regular expression after an operator,
+     an opening bracket or a word such as return, else for a division. Anything it cannot read (a string or expression left
+     open at the line's end) throws, and the script is kept as the lines above left it; so is one that no longer reads as code. */
+  function pack(t) {
+    const W = c => /[\w$\\\u0080-\uffff]/.test(c);
+    const keep = (p, q) => (W(p) && W(q)) || (p === q && '+-'.includes(p)) || (p === '/' && '/*'.includes(q)) || (p === '*' && q === '/') || (p === '<' && q === '!') || (/\d/.test(p) && q === '.');
+    const KW = /(?:^|[^\w$.])(?:return|typeof|case|in|of|new|delete|void|throw|else|do|yield|await|instanceof)$/;
+    // the result is kept in pieces (adding to one long text letter by letter took seconds); sig: its last letters, each run
+    // of spaces and line ends as one space, enough to tell what stands before a /
+    const o = []; let i = 0, d = 0, last = '\n', sig = '';
+    const up = [];   // d: { open in the code being read; up: the same for the code around each ${
+    const put = s => { o.push(s); last = s[s.length - 1]; sig = (sig + (s.length > 16 ? s.slice(-16) : s).replace(/\s+/g, ' ')).slice(-16); };
+    const tpl = () => {   // a template's text, from where it starts or goes on to its closing quote or the next ${
+      for (let j = i; j < t.length; j++) {
+        const c = t[j];
+        if (c === '\\') { j++; continue; }
+        if (c === '\x60') { put(t.slice(i, j + 1)); i = j + 1; return; }
+        if (c === '$' && t[j + 1] === '{') { put(t.slice(i, j + 2)); i = j + 2; up.push(d); d = 0; return; }
+      }
+      throw new Error('\x60');
+    };
+    while (i < t.length) {
+      const c = t[i];
+      if (c === ' ' || c === '\t') {
+        let j = i; while (t[j] === ' ' || t[j] === '\t') j++;
+        const q = t[j] || '\n';
+        if (last !== '\n' && q !== '\n' && q !== '\r' && keep(last, q)) put(' ');
+        i = j; continue;
+      }
+      if (c === '"' || c === "'") {
+        let j = i + 1;
+        for (; j < t.length && t[j] !== c; j++) { if (t[j] === '\\') j++; else if (t[j] === '\n') throw new Error(c); }
+        put(t.slice(i, j + 1)); i = j + 1; continue;
+      }
+      if (c === '\x60') { i++; put('\x60'); tpl(); continue; }
+      if (c === '{') d++;
+      if (c === '}') { if (!d && up.length) { i++; put('}'); d = up.pop(); tpl(); continue; } d--; }
+      if (c === '/') {
+        if (t[i + 1] === '/' || t[i + 1] === '*') {   // a note: left out (a space stays where two words would meet)
+          const e = t[i + 1] === '/' ? t.indexOf('\n', i) : t.indexOf('*/', i + 2) + 2;
+          if (t[i + 1] === '*' && e < 2) throw new Error('/*');
+          i = e < 0 ? t.length : e;
+          if (W(last) && W(t[i] || '')) put(' ');
+          continue;
+        }
+        const s = sig.trimEnd(), l = s[s.length - 1] || '';
+        if (!l || '(,=:[!&|?{};+-*%<>~^}'.includes(l) || KW.test(s)) {
+          let j = i + 1, cls = false;
+          for (; j < t.length; j++) {
+            const ch = t[j];
+            if (ch === '\\') { j++; continue; }
+            if (ch === '\n') throw new Error('/');
+            if (cls) { if (ch === ']') cls = false; } else if (ch === '[') cls = true; else if (ch === '/') break;
+          }
+          j++; while (/[a-z]/i.test(t[j] || '')) j++;
+          put(t.slice(i, j)); i = j; continue;
+        }
+      }
+      put(c); i++;
+    }
+    if (up.length) throw new Error('${');
+    return o.join('');
   }
   function tailNote(x) {
     const m = /\s\/\/\s/.exec(x); if (!m) return x;
