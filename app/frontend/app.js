@@ -495,7 +495,7 @@ LV_FILE('frontend/app.js', function () {
      the others of that 보기 are off, and fg 'none' keeps a 범주 in the text colour while the 글자색 way is on. */
   const PRE_FX = { hl: false, fg: true, size: true, font: false, em: true };
   const PRE_DEF = {
-    1: { color: 'pos', fx: PRE_FX, cats: { noun: { b: true }, josa: { size: 70, fg: 'none' }, verb: { u: true, fg: 'none' } } },
+    1: { color: 'pos', fx: PRE_FX, cats: { noun: { b: true, fg: 'light-dark(#1e3a6e,#a7bfe8)' }, josa: { size: 70, fg: 'none' }, verb: { u: true, fg: 'none' } } },
     2: { color: 'role', fx: PRE_FX, cats: { subject: { b: true }, predicate: { u: true, fg: 'none' }, object: {} } },
   };
   const PRE = { prev: null };

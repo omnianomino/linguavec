@@ -1308,8 +1308,11 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 @media (max-width:900px){.tb-ic.pre{width:30px}}
 /* the 구문 트리's colours: 절 and 구 (one colour per layer, apart from the 성분 colours), and the height of a 병렬 in it —
    --pl1 right under the sentence (red) down to --pl5 and lower (violet), the same in the tree and on its numbers in the text */
-:root{--pl1:light-dark(#d32f2f,#ff8a80);--pl2:light-dark(#e65100,#ffab40);--pl3:light-dark(#2e7d32,#69db7c);--pl4:light-dark(#1565c0,#82b1ff);--pl5:light-dark(#7b1fa2,#e599f7)}
-:root[data-mode=white]{--pl1:#d32f2f;--pl2:#e65100;--pl3:#2e7d32;--pl4:#1565c0;--pl5:#7b1fa2}
+/* pastel (user, 2026-12-26): light in every theme, so what sits on them is dark (--plt); a pastel used as text is mixed with --ink */
+:root{--pl1:light-dark(#f4a7a7,#f7b8b8);--pl2:light-dark(#f8c58c,#fad3a4);--pl3:light-dark(#9fd8a9,#b4e3bc);--pl4:light-dark(#9fc3f0,#b6d2f5);--pl5:light-dark(#c9adeb,#d8c3f1);--plt:#1f2328}
+:root[data-mode=white]{--pl1:#f4a7a7;--pl2:#f8c58c;--pl3:#9fd8a9;--pl4:#9fc3f0;--pl5:#c9adeb}
+.stv .nd.k-par text{fill:color-mix(in srgb,var(--c) 45%,var(--ink))}
+.cg.pl .cg-i span i,.cg.pl .cg-i em{color:color-mix(in srgb,var(--sgc) 45%,var(--ink))}
 .plk{display:inline-flex;align-items:center;gap:3px;font:500 11px var(--ui);color:var(--mute);vertical-align:middle;white-space:nowrap}
 .plk i{display:inline-block;width:9px;height:9px;border-radius:50%}.st-lg .plk i::before{content:none}
 :root{--x-phrase:light-dark(#5b4bdb,#a9a1ff);--x-clause:light-dark(#c0267e,#ff8fca)}
@@ -1321,14 +1324,14 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .pnw{white-space:nowrap}
 /* half the size it was (user, 2026-12-26), raised like a footnote mark; the shape behind the number (::after) is its kind */
 .pn[data-n]::before{content:attr(data-n)}
-.pn[data-n]{--pnc:var(--ink);position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.3em;height:1.3em;padding:0 .2em;margin:0 .45em 0 .12em;color:var(--paper);font:700 .34em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:0;text-indent:0;vertical-align:1.2em;user-select:none;-webkit-user-select:none;cursor:default}
+.pn[data-n]{--pnc:var(--ink);position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:1.3em;height:1.3em;padding:0 .2em;margin:0 .45em 0 .12em;color:var(--plt);font:700 .34em/1 var(--ui);font-style:normal;font-variant-numeric:tabular-nums;letter-spacing:0;text-indent:0;vertical-align:1.2em;user-select:none;-webkit-user-select:none;cursor:default}
 .pn[data-n]::after{content:"";position:absolute;inset:0;z-index:-1;box-sizing:border-box;border-radius:99px;background:var(--pnc)}
 .pn[data-k=NP]::after,.pn[data-k=ADJP]::after{border-radius:.14em}
 .pn[data-k=VP]::after,.pn[data-k=ADVP]::after{border-radius:.1em;transform:rotate(45deg) scale(.8)}
-.pn[data-k=ADJP],.pn[data-k=ADVP],.pn[data-k=PP]{color:var(--pnc)}
-.pn[data-k=ADJP]::after,.pn[data-k=ADVP]::after,.pn[data-k=PP]::after{background:var(--paper);border:.14em solid var(--pnc)}
-.pn[data-k=ADVP]::after{border-width:.18em}
-.psk{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 0;font:500 11px var(--ui);color:var(--mute);vertical-align:middle}
+.pn[data-k=ADJP],.pn[data-k=ADVP],.pn[data-k=PP]{color:color-mix(in srgb,var(--pnc) 45%,var(--ink))}
+.pn[data-k=ADJP]::after,.pn[data-k=ADVP]::after,.pn[data-k=PP]::after{background:var(--paper);border:.18em solid var(--pnc)}
+.pn[data-k=ADVP]::after{border-width:.22em}
+.psk{--plt:var(--paper);display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 0;font:500 11px var(--ui);color:var(--mute);vertical-align:middle}
 .psk .pn[data-n]{--pnc:var(--mute);font-size:8px;vertical-align:0;margin:0 3px 0 6px}
 `;
   const st = document.createElement('style'); st.id = 'lvStyle'; st.textContent = css;
