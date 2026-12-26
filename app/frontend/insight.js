@@ -295,20 +295,36 @@ LV_FILE('frontend/insight.js', function (G) {
   }
   const KIND = { NP: '명사(구)', VP: '서술어', ADJP: '형용사(구)', PP: '전치사구', ADVP: '부사(구)', clause: '절' };
 
-  /* ---------- 병렬, read at the size 문장성분 is read at ----------
+  /* ---------- 병렬: every 절 · 성분 · 구 joined as equals ----------
      성분 · 구: words and phrases joined inside one 성분 ("사과와 배를", "read, annotate, and summarize"); 절: clauses joined
-     as equals. On the page each item gets a circled number in the text colour of its own category (tint → { fg, name, on }):
-     no highlight, no frame — the colours of the 보기 underneath stay as they are. */
+     as equals. On the page each item gets its number in a filled circle coloured by the height of its 병렬 in the 구문 트리
+     (PL: 1 right under the sentence, red, down to 5 and lower, violet), so groups nested in one another never share a colour;
+     tint names what an item is ({ name, on }). No highlight, no frame — the colours of the 보기 underneath stay as they are. */
   function parallels(s, level) { return level === 'all' ? coord(s) : coord(s).filter(g => (level === 'clause') === (g.kind === 'clause')); }
   const parWant = g => g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v';
-  function paintPar(root, doc, level, tint) {
+  const PL = d => `var(--pl${Math.max(1, Math.min(5, d || 1))})`;
+  const PKEY = `<span class="plk" aria-hidden="true">위${[1, 2, 3, 4, 5].map(d => `<i style="background:${PL(d)}"></i>`).join('')}아래</span>`;
+  // the height of each 병렬 in the 구문 트리 (X as for treeSVG): 1 right under the sentence; one the tree leaves out (it
+  // crosses another span) stands one below the smallest node that holds it
+  function parDepth(s, X) {
+    return cached(s, 'pd' + (X.std || ''), () => {
+      const { R } = stree(s, X), m = new Map();
+      const walk = (n, d) => n.kids.forEach(c => { if (c.k === 'par') m.set(c.g, d + 1); walk(c, d + 1); });
+      walk(R, 0);
+      coord(s).forEach(g => { if (m.has(g)) return; const A = g.items[0][0], B = g.items[g.items.length - 1][1]; let n = R, d = 0;
+        for (let c; (c = n.kids.find(c => c.a <= A && c.b >= B));) { n = c; d++; } m.set(g, d + 1); });
+      return m;
+    });
+  }
+  function paintPar(root, doc, level, tint, X) {
     root.querySelectorAll('.pnw').forEach(b => { const n = b.querySelector('.pn'); if (n) n.remove(); b.replaceWith(...b.childNodes); });
     if (!doc || !level) return;
     const byId = {}; doc.sentences.forEach(s => byId[s.id] = s);
     root.querySelectorAll('.s[data-sid]').forEach(se => {
       const s = byId[se.dataset.sid]; if (!s) return;
-      parallels(s, level).forEach(g => {
-        const cs = g.items.map(([a, b]) => tint && tint(s, spanHead(s, a, b, parWant(g)), g));
+      const gs = parallels(s, level), D = gs.length && X ? parDepth(s, X) : null;
+      gs.forEach(g => {
+        const cs = g.items.map(([a, b]) => tint && tint(s, spanHead(s, a, b, parWant(g)), g)), d = D && D.get(g);
         if (tint && !cs.some(c => c && c.on)) return;   // every category of this group is switched off in the 보기 menu
         g.items.forEach(([a, b], i) => {
           let k = a; while (k < b && PUNCT(s.words[k])) k++;
@@ -317,8 +333,8 @@ LV_FILE('frontend/insight.js', function (G) {
           // held to its word in one unbreakable box, so it never stays behind at the end of a line
           const c = cs[i], n = document.createElement('span'), box = document.createElement('span');
           n.className = 'pn'; n.dataset.n = i + 1; n.setAttribute('aria-hidden', 'true');
-          if (c) n.style.setProperty('--pnc', c.fg);
-          n.dataset.tip = `병렬 ${i + 1} / ${g.items.length} · ${c ? c.name : KIND[g.kind] || g.kind}${g.corr ? ' · ' + g.corr : ''}`;
+          n.style.setProperty('--pnc', PL(d));
+          n.dataset.tip = `병렬 ${i + 1} / ${g.items.length} · 높이 ${d || 1} · ${c ? c.name : KIND[g.kind] || g.kind}${g.corr ? ' · ' + g.corr : ''}`;
           box.className = 'pnw'; e.before(box); box.append(n, e);
         });
       });
@@ -414,7 +430,7 @@ LV_FILE('frontend/insight.js', function (G) {
      병렬 groups and their items, the other 절, then the 구 of two words or more. A span with the same words as the one above
      it gives that one its name or number instead (주어 · 명사구, ②); one that runs across another is left out. Words no
      smaller span takes hang from the span itself, so the bottom row reads as the sentence.
-     X says what shows and in what colour: role(s, k) · ph(s, p) · cl(type) → { n, k, fg, bg } or null, par, parTint,
+     X says what shows and in what colour: role(s, k) · ph(s, p) · cl(type) → { n, k, fg, bg } or null, par,
      folded(s, a, b), font, fit (the width to fit in) */
   function stree(s, X) {
     const W = s.words, ko = isKo(s), N = [], num = {}, nx = k => { while (k < W.length && PUNCT(W[k])) k++; return k; };
@@ -431,7 +447,7 @@ LV_FILE('frontend/insight.js', function (G) {
       if (m) { if (ko) c.a = m.a; else c.b = m.b; go = 1; } }); }
     us.forEach(u => { const c = X.cl(u.type); c && add({ k: 'cl', type: u.type, c }, u.a, u.b); });
     cs.forEach(x => { const c = X.role(s, x.h); c && add({ k: 'ch', c, role: x.role }, x.a, x.b); });
-    if (X.par) gs.forEach(g => { add({ k: 'par', g }, g.items[0][0], g.items[g.items.length - 1][1]); g.items.forEach(([a, b], i) => add({ k: 'it', g, num: i + 1 }, a, b)); });
+    if (X.par) gs.forEach(g => { add({ k: 'par', g }, g.items[0][0], g.items[g.items.length - 1][1]); g.items.forEach(([a, b], i) => add({ k: 'it', g, no: i + 1 }, a, b)); });
     phrases(s).forEach(p => { const c = X.ph(s, p); c && add({ k: 'ph', c }, p.from, p.to); });
     const RK = { ch: 2, par: 3, cl: 4, it: 5, ph: 6 }, rk = x => x.k === 'cl' && x.type === 'main' ? 1 : RK[x.k];
     const put = (p, x) => {
@@ -451,13 +467,15 @@ LV_FILE('frontend/insight.js', function (G) {
   }
   // the line of each kind, as on the page: 구 under the words, 절 over them
   const DASH = { VP: '6 3.5', PP: '8 2.5 2 2.5', ADJP: '2 2.5', ADVP: '14 4', subordinate: '7 4', relative: '2 2.5', noun: '8 2.5 2 2.5', adverbial: '15 4', quote: '8 2.5 2 2.5 2 2.5' };
-  const CIRC = n => n <= 20 ? String.fromCharCode(0x245F + n) : '(' + n + ')';
-  const TKEY = '<div class="st-lg" aria-hidden="true"><i style="--c:var(--x-clause)">절</i><i class="ch">성분</i><i style="--c:var(--x-phrase)">구</i><i class="pa" style="--c:var(--x-phrase)">‖ 병렬</i></div>';
+  // a number in a filled circle (❶ … ⓴), drawn in the colour of its 병렬's height
+  const CIRC = n => n <= 10 ? String.fromCharCode(0x2775 + n) : n <= 20 ? String.fromCharCode(0x24E0 + n) : '(' + n + ')';
+  const TKEY = `<div class="st-lg" aria-hidden="true"><i style="--c:var(--x-clause)">절</i><i class="ch">성분</i><i style="--c:var(--x-phrase)">구</i><i class="pa" style="--c:var(--ink)">‖ 병렬</i>${PKEY}</div>`;
   function treeSVG(s, X) {
     const { R, num } = stree(s, X), W = s.words, cv = treeSVG.cv || (treeSVG.cv = document.createElement('canvas').getContext('2d'));
     const tw = (t, f) => { cv.font = f; return cv.measureText(t).width; }, f = v => Math.round(v * 10) / 10;
     const LF = `15px ${X.font || 'serif'}`, NF = '600 12px system-ui,sans-serif', G = 10, RH = 42, BH = 22, PD = 6;
-    const pc = n => (X.parTint && X.parTint(s, spanHead(s, n.g.items[0][0], n.g.items[0][1], parWant(n.g)), n.g) || {}).fg || 'var(--x-phrase)';
+    // 병렬 and its items take the colour of the group's height; an item's number shows on it, or on the node of the same words
+    const DP = parDepth(s, X), pc = n => PL(DP.get(n.g)), own = n => n.k === 'it' ? n : n.num;
     const col = n => ({ root: 'var(--ink)', cl: 'var(--x-clause)', ph: 'var(--x-phrase)', w: 'var(--mute)', roof: 'var(--mute)' })[n.k] || (n.k === 'ch' ? n.c.fg : pc(n));
     // the sentence's pattern, from the 성분 right under it: S-O-V
     const LET = { subject: 'S', object: 'O', predicate: 'V', complement: 'C', adverbial: 'A' }, P0 = R.kids.filter(n => n.k === 'ch').sort((x, y) => x.a - y.a).map(n => LET[n.role]).filter((l, i, a) => l && l !== a[i - 1]), pat = P0.length < 5 ? P0.join('-') : '';
@@ -465,12 +483,12 @@ LV_FILE('frontend/insight.js', function (G) {
     let L = 0;
     const prep = (n, d) => {
       n.d = d; n.v = [];
-      if (n.k === 'w' || n.k === 'roof') n.bw = tw((n.num ? CIRC(n.num.num) : '') + n.t, LF);
+      if (n.k === 'w' || n.k === 'roof') n.bw = tw((n.num ? CIRC(n.num.no) : '') + n.t, LF);
       else {
         if (d && X.folded && X.folded(s, n.a, n.b)) n.v = [{ k: 'roof', a: n.a, b: n.b, t: join(s, n.a, n.b) }];
         else { let k = n.a; const lf = () => { if (!PUNCT(W[k])) n.v.push({ k: 'w', a: k, b: k + 1, t: W[k].t, num: num[k] }); };
           n.kids.sort((x, y) => x.a - y.a).forEach(c => { for (; k < c.a; k++) lf(); n.v.push(c); k = c.b; }); for (; k < n.b; k++) lf(); }
-        n.bw = tw((n.num ? CIRC(n.num.num) + ' ' : '') + name(n), NF) + 20;
+        n.bw = tw((own(n) ? CIRC(own(n).no) + ' ' : '') + name(n), NF) + 20;
       }
       n.v.forEach(c => prep(c, d + 1)); if (n.v.length) L = Math.max(L, d + 1);
       n.rw = Math.max(n.bw, n.v.reduce((t, c) => t + c.rw, 0) + G * Math.max(0, n.v.length - 1));
@@ -482,7 +500,7 @@ LV_FILE('frontend/insight.js', function (G) {
       n.cx = Math.min(Math.max(m, x0 + n.bw / 2), x0 + n.rw - n.bw / 2);
     };
     prep(R, 0); if (!R.v.length) return ''; place(R, PD);
-    const Y = n => PD + (n.k === 'w' || n.k === 'roof' ? L : n.d) * RH, nb = n => n.num ? `<tspan style="fill:${pc(n.num)}">${CIRC(n.num.num)}${n.k === 'w' ? '' : ' '}</tspan>` : '';
+    const Y = n => PD + (n.k === 'w' || n.k === 'roof' ? L : n.d) * RH, nb = n => { const o = own(n); return o ? `<tspan style="fill:${pc(o)}">${CIRC(o.no)}${n.k === 'w' ? '' : ' '}</tspan>` : ''; };
     let E = '', B = '';
     const draw = n => {
       const y = Y(n), c = col(n), at = `data-a="${n.a}" data-b="${n.b}"`;
@@ -916,20 +934,21 @@ LV_FILE('frontend/insight.js', function (G) {
     const tint = X.tint ? (k => X.tint(s, k)) : null;
     let body = '';
     if (mode === 'coord') {
-      const lv = X.parLevel || 'role', gs = parallels(s, lv);
+      const lv = X.parLevel || 'role', gs = parallels(s, lv), DP = gs.length && X.tree ? parDepth(s, X.tree) : null;
       body = gs.length ? gs.map(g => {
         const cols = g.items.map(([a, b]) => X.parTint ? X.parTint(s, spanHead(s, a, b, parWant(g)), g) : tint && tint(spanHead(s, a, b, parWant(g))));
-        const names = [...new Set(cols.filter(Boolean).map(c => c.name))];
-        return `<div class="cg" data-g="${g.n % 6}"${cols[0] ? ` style="${tintStyle(cols[0], '--sgc', '--sgb')}"` : ''}><div class="cg-h"><b>${KIND[g.kind] || g.kind} 병렬</b>${cols[0] ? names.map(n => tintTag(cols.find(c => c && c.name === n))).join('') : g.role ? `<span class="tag" style="background:var(--r-${g.role})">${ROLE[g.role]}</span>` : ''}<small>${g.items.length}개${g.corr ? ' · 상관 접속 ' + esc(g.corr) : ''}</small></div><div class="cg-i">${g.items.map(([a, b], i) => `<span${cols[i] ? ` style="${tintStyle(cols[i], '--sgc', '--sgb')}"` : ''}><i>${NUMS[i] || i + 1}</i>${esc(join(s, a, b))}</span>`).join(`<em>${esc(g.conj.map(k => s.words[k] && s.words[k].t).filter(t => t && t !== ',').slice(0, 1)[0] || ',')}</em>`)}</div></div>`;
+        const names = [...new Set(cols.filter(Boolean).map(c => c.name))], d = DP && DP.get(g);
+        // the card and its numbers in the colour of the group's height (as in the text); each item on its own 성분 colour
+        return `<div class="cg" data-g="${g.n % 6}"${d ? ` style="--sgc:${PL(d)}"` : cols[0] ? ` style="${tintStyle(cols[0], '--sgc', '--sgb')}"` : ''}><div class="cg-h"><b>${KIND[g.kind] || g.kind} 병렬</b>${d ? `<span class="tag" style="background:${PL(d)};color:var(--paper)">높이 ${d}</span>` : ''}${cols[0] ? names.map(n => tintTag(cols.find(c => c && c.name === n))).join('') : g.role ? `<span class="tag" style="background:var(--r-${g.role})">${ROLE[g.role]}</span>` : ''}<small>${g.items.length}개${g.corr ? ' · 상관 접속 ' + esc(g.corr) : ''}</small></div><div class="cg-i">${g.items.map(([a, b], i) => `<span${cols[i] ? ` style="${d ? '--sgb:' + cols[i].bg : tintStyle(cols[i], '--sgc', '--sgb')}"` : ''}><i>${NUMS[i] || i + 1}</i>${esc(join(s, a, b))}</span>`).join(`<em>${esc(g.conj.map(k => s.words[k] && s.words[k].t).filter(t => t && t !== ',').slice(0, 1)[0] || ',')}</em>`)}</div></div>`;
       }).join('')
         : `<p class="muted">이 문장에서는 ${PAR_NONE[lv]}을 찾지 못했습니다. ${lv === 'clause' ? '-고 · -며 · -지만, and · but · or로 대등하게 이어진 절' : '쉼표나 and · or, 와 · 과 · 및으로 이어진 말'}이 병렬 구조입니다.${lv === 'all' ? '' : ` 보기 메뉴의 문장성분에서 ${lv === 'clause' ? '성분이나 구' : '절'}도 켜 보세요.`}</p>`;
     } else if (mode === 'phrase') {
       const br = (c, ci) => { const phs = s.phrases.filter(p => p.from >= c.from && p.to <= c.to).sort((a, b) => a.from - b.from); let h = '', k = c.from; phs.forEach(p => { if (p.from > k) h += `<span class="bw">${esc(join(s, k, p.from))}</span>`; const t = tint && tint(headWord(s, p)); h += `<span class="bk" data-k="${esc(p.type)}"${t ? ` style="${tintStyle(t, '--pt', '--pc')}"` : ''}><sub>${esc(p.type)}</sub>${esc(join(s, p.from, p.to))}</span>`; k = p.to; }); if (k < c.to) h += `<span class="bw">${esc(join(s, k, c.to))}</span>`; return `<span class="bk cl" data-t="${c.type}"><sub>${c.type === 'main' ? 'S' : "S'"} ${CL[c.type]}</sub>${h}</span>`; };
       body = `<div class="brk">${s.clauses.map(br).join(' ')}</div><p class="muted">NP 명사구 · VP 동사구 · PP 전치사(부사격)구 · ADJP 형용사(관형)구 · ADVP 부사구. 바깥 괄호는 절(S)입니다.${tint ? ' 괄호 색은 지금 보기의 색을 따릅니다.' : ''}</p>`;
     } else if (mode === 'tree') {
-      // 구문 트리: the same tree the text unfolds under the chosen sentence (보기 › 문장성분 › 구문 트리)
+      // 구문 트리: the same tree the text unfolds under the chosen sentence (분석 › 문장 › 구문 트리)
       const t = X.tree && treeSVG(s, X.tree);
-      body = t ? `${TKEY}<div class="st-b" data-sid="${esc(s.id)}">${t}</div><p class="muted">마디에 마우스를 올리면 본문의 그 범위가 밝아지고, 마디를 누르면 접고 펼칩니다. 맨 아래 낱말을 누르면 그 낱말을 고릅니다.</p>` : '<p class="muted">켜 둔 성분 · 구 · 절이 이 문장에 없습니다.</p>';
+      body = t ? `${TKEY}<div class="st-b" data-sid="${esc(s.id)}">${t}</div><p class="muted">마디에 마우스를 올리면 본문의 그 범위가 밝아지고, 마디를 누르면 접고 펼칩니다. 맨 아래 낱말을 누르면 그 낱말을 고릅니다.</p>` : '<p class="muted">이 문장에서 그릴 절 · 성분 · 구를 찾지 못했습니다.</p>';
     } else {
       const A = attention(s), qi = X.cur.wi != null && A.toks.includes(X.cur.wi) ? X.cur.wi : null, r = qi != null ? A.toks.indexOf(qi) : -1;
       const row = r >= 0 ? A.M[r] : null, mx = row ? Math.max(...row.filter((v, j) => A.toks[j] !== qi)) : 1;
@@ -979,5 +998,5 @@ LV_FILE('frontend/insight.js', function (G) {
       <p class="muted fine">규칙 기반 추정입니다 — 같은 낱말(어휘 사슬), 앞을 가리키는 지시어, 연결어·요약 표지, 거리를 점수로 매긴 뒤 소프트맥스로 나눈 값으로, 언어 모델의 실제 어텐션 가중치는 아닙니다. 각 ${w}이 다른 ${w}들에 나눠 준 주의를 합하면 100%입니다.</p></div></section>`;
   }
 
-  G.LVInsight = { coord, parallels, phrases, clauseSpans, paintPar, chunks, treeSVG, TKEY, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
+  G.LVInsight = { coord, parallels, phrases, clauseSpans, paintPar, chunks, treeSVG, TKEY, PKEY, attention, decorate, paintAttn, paintUnits, unitAttn, spanHead, pane, syntaxCard, SYN, LAYERS };
 });
