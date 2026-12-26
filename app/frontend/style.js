@@ -1294,6 +1294,18 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .tb-ic:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .tb-ic:active{transform:scale(.95)}
 @media (max-width:900px){.tb-ic{width:38px;height:38px}}
+/* 보기 프리셋 beside 전체화면 and 글자 크기: a numbered tile, filled while its look is on screen, dashed while ★ is empty */
+.pre-g{display:inline-flex;flex:none}
+.tb-ic.pre{width:32px;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.tb-ic.pre i,.pre-i{display:grid;place-items:center;width:21px;height:21px;box-sizing:border-box;border:1.6px solid currentColor;border-radius:7px;font:700 11.5px/1 var(--ui);font-style:normal}
+.tb-ic.pre.vac i,.pre-i.vac{border-style:dashed;opacity:.65}
+.tb-ic.pre[aria-pressed=true] i,.pre-i.on{background:var(--lv-red);border-color:var(--lv-red);color:#fff;opacity:1}
+.pre-r{display:flex;align-items:center;gap:4px}.pre-r .pr{flex:1;min-width:0}
+.pre-i{color:var(--mute)}
+.pre-a{display:flex;gap:4px;flex:none;padding-right:6px}
+.pre-a button{border:0;background:var(--track);color:var(--ink);border-radius:980px;padding:5px 11px;font:500 12px var(--ui);cursor:pointer;min-height:28px;white-space:nowrap}
+.pre-a button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+@media (max-width:900px){.tb-ic.pre{width:30px}}
 /* the 구문 트리's colours: 절 and 구 (one colour per layer, apart from the 성분 colours), and the height of a 병렬 in it —
    --pl1 right under the sentence (red) down to --pl5 and lower (violet), the same in the tree and on its numbers in the text */
 :root{--pl1:light-dark(#d32f2f,#ff8a80);--pl2:light-dark(#e65100,#ffab40);--pl3:light-dark(#2e7d32,#69db7c);--pl4:light-dark(#1565c0,#82b1ff);--pl5:light-dark(#7b1fa2,#e599f7)}

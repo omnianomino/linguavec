@@ -68,7 +68,7 @@ LV_FILE('frontend/app.js', function () {
   const tvar = c => c.v.replace(/^--(\w)-/, '--t$1-');   // --c-noun → --tc-noun (text-colour twin)
   // per-category colour: the user's own pick if set, otherwise the palette default (which follows the colour mode)
   const hlOf = (c, st) => st.bg || `var(${c.v})`;
-  const fgOf = (c, st) => st.fg || `var(${tvar(c)})`;
+  const fgOf = (c, st) => st.fg === 'none' ? 'var(--ink)' : st.fg || `var(${tvar(c)})`;   // 'none': this 범주 keeps the text colour (프리셋)
   const FONTS = {
     '': { n: '기본', css: '' },
     serif: { n: '명조', css: 'font-family:"Noto Serif KR",Georgia,serif' },
@@ -83,7 +83,7 @@ LV_FILE('frontend/app.js', function () {
   // a legend chip previews exactly how its category will look in the text
   function chipLook(c, st) {
     const bg = hlOf(c, st), fg = fgOf(c, st), f = S.fx.font && st.font && FONTS[st.font] ? ';' + FONTS[st.font].css : '';
-    return `background:${S.fx.hl && !(c.line && !st.bg) ? bg : 'var(--paper)'};color:${S.fx.fg ? fg : 'var(--ink)'}${S.fx.hl && c.line && !st.bg ? `;text-decoration:underline 2px ${bg};text-underline-offset:3px` : ''}${f}${emCss(st).map(x => ';' + x).join('')}`;
+    return `background:${S.fx.hl && !(c.line && !st.bg) ? bg : 'var(--paper)'};color:${S.fx.fg && st.fg !== 'none' ? fg : 'var(--ink)'}${S.fx.hl && c.line && !st.bg ? `;text-decoration:underline 2px ${bg};text-underline-offset:3px` : ''}${f}${emCss(st).map(x => ';' + x).join('')}`;
   }
   // live colour picking: restyle while the picker is open, save when it closes
   function legendInput(e) {
@@ -138,8 +138,9 @@ LV_FILE('frontend/app.js', function () {
       // four independent ways to show a category: highlight, text colour, text size, typeface
       const decl = [], bg = hlOf(c, st), fg = fgOf(c, st);
       if (S.fx.hl) decl.push(c.line && !st.bg ? `text-decoration:underline 2px ${bg};text-underline-offset:4px` : `background:${bg}`);
-      if (S.fx.fg) decl.push(`color:${fg}`);
-      if (c.extra && (S.fx.hl || S.fx.fg) && !(S.fx.font && st.font)) decl.push(c.extra);
+      const nf = st.fg === 'none';
+      if (S.fx.fg && !nf) decl.push(`color:${fg}`);
+      if (c.extra && (S.fx.hl || (S.fx.fg && !nf)) && !(S.fx.font && st.font)) decl.push(c.extra);
       if (S.fx.size && st.size !== 100) decl.push(`font-size:${st.size / 100}em`);
       if (S.fx.font && st.font && FONTS[st.font]) decl.push(FONTS[st.font].css);
       decl.push(...emCss(st));
@@ -486,6 +487,64 @@ LV_FILE('frontend/app.js', function () {
     $('#vColor').innerHTML = c;
     const r = [S.paged && '페이지', S.focus && '집중', S.showTr && '번역 병기', S.fs !== 19 && `글자 ${S.fs}`].filter(Boolean);
     $('#vRead').innerHTML = r.length ? r.map(x => `<b class="tv">${x}</b>`).join('') : '<span class="tv mute">기본</span>';
+    preMark();
+  }
+  /* 보기 프리셋 (user, 2026-12-26): the icons beside 전체화면. 1 and 2 come with a look of their own, ★ holds the reader's. A tap puts
+     that 보기 and 표시 on, a second tap goes back to what was on before; a long press or a right click opens 프리셋 저장 · 관리,
+     which stores the 보기 on screen (범주 · 색 · 크기 · 글씨체 · 강조) in any of the three. A preset names only the 범주 it marks:
+     the others of that 보기 are off, and fg 'none' keeps a 범주 in the text colour while the 글자색 way is on. */
+  const PRE_FX = { hl: false, fg: true, size: true, font: false, em: true };
+  const PRE_DEF = {
+    1: { color: 'pos', fx: PRE_FX, cats: { noun: { b: true }, josa: { size: 70, fg: 'none' }, verb: { u: true, fg: 'none' } } },
+    2: { color: 'role', fx: PRE_FX, cats: { subject: { b: true }, predicate: { u: true, fg: 'none' }, object: {} } },
+  };
+  const PRE = { prev: null };
+  const preOwn = () => store.get('presets', {}), preGet = n => preOwn()[n] || PRE_DEF[n] || null, preName = n => n == 3 ? '★' : n;
+  const preCats = p => { const o = {}; ['ko', 'en'].forEach(lg => CATS[p.color][lg].forEach(c => o[c.k] = Object.assign({ on: !!(p.own || p.cats[c.k]), size: 100 }, p.cats[c.k]))); return o; };
+  const preNorm = st => [!!st.on, st.size || 100, st.bg || '', st.fg || '', st.font || '', !!st.b, !!st.u, !!st.i].join();
+  function preOn(n) {
+    const p = preGet(n); if (!p || S.color !== p.color || !catList() || Object.keys(PRE_FX).some(k => !!S.fx[k] !== !!p.fx[k])) return false;
+    const o = preCats(p); return catList().every(c => preNorm(catState(S.color, c.k)) === preNorm(o[c.k]));
+  }
+  function preDesc(n) {
+    const p = preGet(n); if (!p) return '비어 있음 — 누르면 지금 화면의 보기를 담습니다';
+    const o = preCats(p), f = p.fx, l = CATS[p.color][std()].filter(c => o[c.k].on).map(c => {
+      const st = o[c.k], m = [f.hl && '하이라이트', f.fg && st.fg !== 'none' && '글자색', f.size && st.size !== 100 && st.size + '%', f.font && st.font && FONTS[st.font] && FONTS[st.font].n, ...(f.em ? EMS.filter(e => st[e.k]).map(e => e.n) : [])].filter(Boolean);
+      return c.n + (m.length ? ' ' + m.join('·') : '');
+    });
+    return `${COLOR_KO[p.color]} — ${l.length > 4 ? l.slice(0, 3).join(', ') + ` 외 ${l.length - 3}` : l.join(', ') || '범주 없음'}${p.par ? ' · 병렬' : ''}`;
+  }
+  function preMark() {
+    $$('[data-preset]').forEach(b => {
+      const n = b.dataset.preset, p = preGet(n), on = preOn(n);
+      b.setAttribute('aria-pressed', on); b.classList.toggle('vac', !p);
+      b.title = `${n == 3 ? '사용자 지정 프리셋' : '보기 프리셋 ' + n} — ${preDesc(n)}\n${p ? (on ? '다시 누르면 앞의 보기로' : '누르면 이 보기로') + ' · ' : ''}길게 누르거나 오른쪽 클릭: 저장 · 관리`;
+      b.setAttribute('aria-label', b.title.replace('\n', ' — '));
+    });
+  }
+  const preSnap = () => ({ color: S.color, fx: Object.assign({}, S.fx), cats: JSON.parse(JSON.stringify(S.cats)), par: S.par });
+  function preApply(n) {
+    const p = preGet(n);
+    if (!p) return preSave(n);   // ★ while empty: the first tap stores what is on screen
+    if (preOn(n)) {   // again: back to the 보기 before it (or 보기 없음)
+      const q = PRE.prev; PRE.prev = null;
+      if (q) { S.cats = q.cats; S.fx = q.fx; S.par = q.par; store.set('cats', S.cats); store.set('fx', S.fx); buildCatStyle(); setColor(q.color); } else setColor('none');
+      return toast(`프리셋 ${preName(n)} 끔 — 앞의 보기(${COLOR_KO[S.color]})로 돌아왔습니다`);
+    }
+    PRE.prev = preSnap();
+    S.cats[p.color] = preCats(p); S.fx = Object.assign({}, p.fx); if ('par' in p) S.par = !!p.par;
+    store.set('cats', S.cats); store.set('fx', S.fx); buildCatStyle(); setColor(p.color);
+    toast(`프리셋 ${preName(n)} — ${preDesc(n)}`);
+  }
+  function preSave(n) {
+    if (!catList()) return toast('먼저 보기에서 품사나 문장성분을 고르세요 — 그 보기와 표시가 프리셋에 담깁니다.');
+    const o = preOwn(); o[n] = { color: S.color, fx: Object.assign({}, S.fx), cats: JSON.parse(JSON.stringify(S.cats[S.color] || {})), par: S.par, own: 1 };
+    store.set('presets', o); PRE.prev = null; renderBar(); renderPop();
+    toast(`지금 보기를 프리셋 ${preName(n)}에 담았습니다 — ${preDesc(n)}`);
+  }
+  function preReset(n) {
+    const o = preOwn(); delete o[n]; store.set('presets', o); renderBar(); renderPop();
+    toast(n == 3 ? '사용자 지정 프리셋(★)을 비웠습니다.' : `프리셋 ${n} — 처음 값으로 되돌렸습니다: ${preDesc(n)}`);
   }
   /* 구문 겹쳐 보기: a layer over 품사 · 문장성분 (or over no colours) that borrows their colours */
   const synActive = () => S.syn !== 'off';
@@ -809,8 +868,16 @@ LV_FILE('frontend/app.js', function () {
         h += `<p class="pop-n">범주에 마우스를 올리면 뜻을 보여 줍니다. ${lg === 'ko' ? '영어' : '한국어'} 문장은 가장 가까운 ${STD_KO[lg]} 범주로 칠합니다.</p>`;
         h += `<h4>표시 <span>${colorName()}을 어떻게 드러낼까 · 여럿을 함께</span></h4>${fxTiles()}`;
       }
-      return h + (colorsOn() ? `<div class="pop-f"><button data-open="fx">${colorName()}마다 색 · 크기 · 글씨체 · 강조 바꾸기</button></div>` : '');
+      return h + `<div class="pop-f">${colorsOn() ? `<button data-open="fx">${colorName()}마다 색 · 크기 · 글씨체 · 강조 바꾸기</button>` : ''}<button data-open="preset">보기 프리셋 1 · 2 · ★ — 저장 · 관리</button></div>`;
     }
+    if (k === 'preset') {
+      const row = n => {
+        const p = preGet(n), on = preOn(n);
+        return `<div class="pre-r"><button class="pr" role="menuitemcheckbox" data-pre="${n}" aria-checked="${on}"><i class="pre-i${p ? '' : ' vac'}${on ? ' on' : ''}" aria-hidden="true">${preName(n)}</i><span class="pr-t"><b>${n == 3 ? '사용자 지정' : '프리셋 ' + n}${on ? ' · 지금 화면' : ''}</b><small>${esc(preDesc(n))}</small></span></button><span class="pre-a"><button data-pre-save="${n}" title="지금 화면의 보기와 표시를 여기에 담습니다">저장</button>${preOwn()[n] ? `<button data-pre-reset="${n}">${n == 3 ? '비우기' : '처음 값'}</button>` : ''}</span></div>`;
+      };
+      return `<div class="pop-hd"><button class="pop-back" data-open="color" title="보기 메뉴로 돌아가기">‹ 보기</button><h4 id="popTitle">보기 프리셋 <span>도구 막대의 1 · 2 · ★</span></h4></div><div class="pl" role="menu">${[1, 2, 3].map(row).join('')}</div><p class="pop-n">누르면 그 보기와 표시로 바뀌고, 다시 누르면 앞의 보기로 돌아갑니다. 저장은 지금 화면의 보기 · 범주 · 표시(색 · 크기 · 글씨체 · 강조)를 그 자리에 담습니다. 도구 막대의 단추를 길게 누르거나 오른쪽 클릭해도 이 창이 열립니다.</p>`;
+    }
+    if (k === 'fs') return `<h4 id="popTitle">본문 글자 크기</h4>${fsRow()}${S.showTr ? trRow() : ''}${S.fs !== 19 ? '<div class="pacts"><button data-pa="fsReset">기본 크기 19px로</button></div>' : ''}<p class="pop-n">범주마다 다른 크기는 보기 › 표시에서 바꿉니다.</p>`;
     if (k === 'fx') {
       const h = `<div class="pop-hd"><button class="pop-back" data-open="color" title="보기 메뉴로 돌아가기">‹ 보기</button><h4 id="popTitle">표시 — ${colorsOn() ? colorName() + ' ' : ''}범주를 어떻게 드러낼까</h4></div>`;
       if (!colorsOn()) return h + `<p class="pop-n">표시는 보기에서 고른 품사 · 성분의 색을 드러내는 방법입니다. <button class="pop-l" data-color="pos">품사로 보기</button> · <button class="pop-l" data-color="role">문장성분으로 보기</button></p>`;
@@ -822,17 +889,19 @@ LV_FILE('frontend/app.js', function () {
         ${toggle('data-pa="paged"', S.paged, '페이지 넘김', '한 쪽씩 나누어 옆으로 쓸어 넘기기 · 끄면 위아래 스크롤', 'B')}
         ${toggle('data-pa="focus"', S.focus, '집중', '고른 문장만 또렷하게, 나머지는 흐리게', 'F')}
         ${toggle('data-pa="tr"', S.showTr, '번역 병기', '문장마다 아래에 번역을 함께 놓기', 'T')}
-        ${S.showTr ? `<div class="prange"><span>번역 글자</span><button data-pa="trDown" aria-label="번역 글자 작게">가−</button><input type="range" data-range="tr" min="50" max="160" step="10" value="${S.trSize}" aria-label="병기한 번역 글자 크기 (본문 대비 %)"><button data-pa="trUp" aria-label="번역 글자 크게">가+</button><output data-for="tr">${S.trSize}%</output></div>` : ''}
+        ${S.showTr ? trRow() : ''}
         ${figs ? toggle('data-pa="fig"', S.showFig, '그림·표', 'PDF에서 가져온 그림과 표 펼치기', 'G') : ''}
         <button class="pr" data-pa="speak"><i class="pr-c pr-spk" aria-hidden="true"></i><span class="pr-t"><b>소리 내어 읽기</b><small>고른 문장을 읽어 줍니다</small></span><kbd>R</kbd></button></div>
-        <h4>본문 글자 크기</h4><div class="prange"><button data-pa="fsDown" aria-label="본문 글자 작게">A−</button><input type="range" data-range="fs" min="13" max="30" step="1" value="${S.fs}" aria-label="본문 글자 크기"><button data-pa="fsUp" aria-label="본문 글자 크게">A+</button><output data-for="fs">${S.fs}px</output></div>
+        <h4>본문 글자 크기</h4>${fsRow()}
         <h4>전체화면 맞춤 <span>${FULL_IC} 단추나 Z로 전체화면</span></h4><div class="pseg-w">${seg('data-fit', [['tall', '세로 화면'], ['wide', '가로 화면']], S.fit, '화면', 'O')}</div><p class="pop-n">${FIT_INFO[S.fit]}</p>
         <div class="pop-f"><button data-pa="panel" data-tab="translate">번역 방식 · 언어 · 내보내기 — 번역 탭</button></div>`;
     }
     return '';
   }
+  const fsRow = () => `<div class="prange"><button data-pa="fsDown" aria-label="본문 글자 작게">A−</button><input type="range" data-range="fs" min="13" max="30" step="1" value="${S.fs}" aria-label="본문 글자 크기"><button data-pa="fsUp" aria-label="본문 글자 크게">A+</button><output data-for="fs">${S.fs}px</output></div>`;
+  const trRow = () => `<div class="prange"><span>번역 글자</span><button data-pa="trDown" aria-label="번역 글자 작게">가−</button><input type="range" data-range="tr" min="50" max="160" step="10" value="${S.trSize}" aria-label="병기한 번역 글자 크기 (본문 대비 %)"><button data-pa="trUp" aria-label="번역 글자 크게">가+</button><output data-for="tr">${S.trSize}%</output></div>`;
   const POP = { k: null, a: null, sel: '' };
-  const HEAD = { unit: '#hUnit', color: '#hColor', fx: '#hColor', read: '#hTools' };
+  const HEAD = { unit: '#hUnit', color: '#hColor', fx: '#hColor', preset: '#hColor', read: '#hTools', fs: '#tgFs' };
   function openPop(k, a) {
     // asked from inside a menu (보기 → 표시, ‹ 보기, → 분석 메뉴): the new one opens under its own toolbar button, or where the last one was
     // from the colour key below the toolbar: under the menu's own button, so each menu always opens in one place
@@ -887,6 +956,9 @@ LV_FILE('frontend/app.js', function () {
     if (b.dataset.lay) return setSyn(S.syn === b.dataset.lay ? "off" : b.dataset.lay);
     if (b.dataset.fx) return setFx(b.dataset.fx, !S.fx[b.dataset.fx]);
     if (b.dataset.fit) return setFit(b.dataset.fit);
+    if (b.dataset.pre) return preApply(+b.dataset.pre);
+    if (b.dataset.preSave) return preSave(+b.dataset.preSave);
+    if (b.dataset.preReset) return preReset(+b.dataset.preReset);
     switch (b.dataset.pa) {
       case 'precise': return pxToggle();
       case 'sim': return toggleSim();
@@ -900,6 +972,7 @@ LV_FILE('frontend/app.js', function () {
       case 'speak': return speak();
       case 'fsUp': return setFs(S.fs + 1);
       case 'fsDown': return setFs(S.fs - 1);
+      case 'fsReset': return setFs(19);
       case 'trUp': return setTrSize(S.trSize + 10);
       case 'trDown': return setTrSize(S.trSize - 10);
       case 'panel': return showPanel(b.dataset.tab);
@@ -1848,7 +1921,7 @@ LV_FILE('frontend/app.js', function () {
     if (a === 'homeAdd') return homeAdd();
     if (a === 'paste') return pasteDialog();
     if (a === 'dlProj') return downloadProject();
-    if (a === 'help') return dialog('단축키', `<table class="tok"><tr><td><span class="kbd">↑</span> <span class="kbd">↓</span> / <span class="kbd">K</span> <span class="kbd">J</span></td><td>이전·다음 문장(문단)</td></tr><tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>문장 안 이전·다음 단어</td></tr><tr><td><span class="kbd">1</span>–<span class="kbd">7</span></td><td>분석 단위: 글·문단·문장·절·구·단어·형태소</td></tr><tr><td><span class="kbd">C</span></td><td>보기 바꾸기: 없음·품사·문장성분(성분·구·절)</td></tr><tr><td><span class="kbd">M</span></td><td>의미 유사도 켜고 끄기 (분석 메뉴)</td></tr><tr><td><span class="kbd">Y</span></td><td>겹쳐 보기 (분석 메뉴): 끔·구 구조·성분 계층·어텐션</td></tr><tr><td><span class="kbd">W</span></td><td>병렬 구조 켜고 끄기 (문장성분의 성분·구·절에 따라)</td></tr><tr><td><span class="kbd">B</span></td><td>페이지 넘김 켜고 끄기 (켜면 <span class="kbd">←</span> <span class="kbd">→</span> · <span class="kbd">Space</span> · <span class="kbd">PgUp</span> <span class="kbd">PgDn</span>로 넘기기)</td></tr><tr><td><span class="kbd">F</span></td><td>집중 모드</td></tr><tr><td><span class="kbd">Z</span></td><td>전체화면: 본문과 필기 도구만 — 도구 막대의 전체화면 단추와 같음 (Esc로도 끝냄)</td></tr><tr><td><span class="kbd">O</span></td><td>전체화면 맞춤: 세로 화면 · 가로 화면 (설정 메뉴)</td></tr><tr><td><span class="kbd">T</span></td><td>번역 병기</td></tr><tr><td><span class="kbd">G</span></td><td>PDF 그림·표 접기·펼치기</td></tr><tr><td><span class="kbd">-</span> <span class="kbd">=</span></td><td>병기된 번역 글자 작게·크게</td></tr><tr><td><span class="kbd">V</span></td><td>필기: 선택·스크롤</td></tr><tr><td><span class="kbd">N</span> <span class="kbd">H</span> <span class="kbd">U</span> <span class="kbd">S</span></td><td>필기: 메모 · 형광펜 · 밑줄 · 취소선</td></tr><tr><td><span class="kbd">P</span> <span class="kbd">X</span> <span class="kbd">E</span></td><td>필기: 펜 · 텍스트 상자 · 지우개</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> / <span class="kbd">Y</span></td><td>필기 실행 취소 · 다시 실행</td></tr><tr><td><span class="kbd">A</span></td><td>문장 해설</td></tr><tr><td><span class="kbd">R</span></td><td>소리 내어 읽기</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Drive에 저장</td></tr><tr><td><span class="kbd">[</span> <span class="kbd">\\</span> <span class="kbd">]</span></td><td>문서함 · 도구 막대 · 분석 패널 접기/펼치기</td></tr><tr><td><span class="kbd">Esc</span></td><td>선택 해제</td></tr></table>`);
+    if (a === 'help') return dialog('단축키', `<table class="tok"><tr><td><span class="kbd">↑</span> <span class="kbd">↓</span> / <span class="kbd">K</span> <span class="kbd">J</span></td><td>이전·다음 문장(문단)</td></tr><tr><td><span class="kbd">←</span> <span class="kbd">→</span></td><td>문장 안 이전·다음 단어</td></tr><tr><td><span class="kbd">1</span>–<span class="kbd">7</span></td><td>분석 단위: 글·문단·문장·절·구·단어·형태소</td></tr><tr><td><span class="kbd">C</span></td><td>보기 바꾸기: 없음·품사·문장성분 — 도구 막대의 1 · 2 · ★는 보기 프리셋 (길게 누르거나 오른쪽 클릭: 저장)</td></tr><tr><td><span class="kbd">M</span></td><td>의미 유사도 켜고 끄기 (분석 메뉴)</td></tr><tr><td><span class="kbd">Y</span></td><td>겹쳐 보기 (분석 메뉴): 끔·구 구조·성분 계층·어텐션</td></tr><tr><td><span class="kbd">W</span></td><td>병렬 구조 켜고 끄기 (품사 · 문장성분 위에)</td></tr><tr><td><span class="kbd">D</span></td><td>구문 트리 (분석 › 문장)</td></tr><tr><td><span class="kbd">B</span></td><td>페이지 넘김 켜고 끄기 (켜면 <span class="kbd">←</span> <span class="kbd">→</span> · <span class="kbd">Space</span> · <span class="kbd">PgUp</span> <span class="kbd">PgDn</span>로 넘기기)</td></tr><tr><td><span class="kbd">F</span></td><td>집중 모드</td></tr><tr><td><span class="kbd">Z</span></td><td>전체화면: 본문과 필기 도구만 — 도구 막대의 전체화면 단추와 같음 (Esc로도 끝냄)</td></tr><tr><td><span class="kbd">O</span></td><td>전체화면 맞춤: 세로 화면 · 가로 화면 (설정 메뉴)</td></tr><tr><td><span class="kbd">T</span></td><td>번역 병기</td></tr><tr><td><span class="kbd">G</span></td><td>PDF 그림·표 접기·펼치기</td></tr><tr><td><span class="kbd">-</span> <span class="kbd">=</span></td><td>병기된 번역 글자 작게·크게</td></tr><tr><td><span class="kbd">V</span></td><td>필기: 선택·스크롤</td></tr><tr><td><span class="kbd">N</span> <span class="kbd">H</span> <span class="kbd">U</span> <span class="kbd">S</span></td><td>필기: 메모 · 형광펜 · 밑줄 · 취소선</td></tr><tr><td><span class="kbd">P</span> <span class="kbd">X</span> <span class="kbd">E</span></td><td>필기: 펜 · 텍스트 상자 · 지우개</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> / <span class="kbd">Y</span></td><td>필기 실행 취소 · 다시 실행</td></tr><tr><td><span class="kbd">A</span></td><td>문장 해설</td></tr><tr><td><span class="kbd">R</span></td><td>소리 내어 읽기</td></tr><tr><td><span class="kbd">Ctrl</span>+<span class="kbd">S</span></td><td>Drive에 저장</td></tr><tr><td><span class="kbd">[</span> <span class="kbd">\\</span> <span class="kbd">]</span></td><td>문서함 · 도구 막대 · 분석 패널 접기/펼치기</td></tr><tr><td><span class="kbd">Esc</span></td><td>선택 해제</td></tr></table>`);
     if (!S.proj) { toast('먼저 문서를 여세요.'); return; }
     const md = notesMarkdown();
     try {
@@ -1943,6 +2016,14 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
     $('#tgInsp').onclick = () => setUi('insp', !S.ui.insp);
     // 분석 · 보기 · 설정: the toolbar's menus (the colour key and the analysis panel open them too) · 전체화면: the icon beside them
     $('#tgFull').onclick = () => toggleFull(true);
+    // 보기 프리셋: a tap puts it on (again: back); a long press or a right click opens 프리셋 저장 · 관리
+    $$('[data-preset]').forEach(b => {
+      let t = 0, long = false; const more = () => { if (!long) { long = true; openPop('preset', b); } };
+      b.addEventListener('pointerdown', e => { long = false; clearTimeout(t); if (!e.button) t = setTimeout(more, 550); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(v => b.addEventListener(v, () => clearTimeout(t)));
+      b.addEventListener('contextmenu', e => { e.preventDefault(); clearTimeout(t); more(); });
+      b.addEventListener('click', e => { e.stopPropagation(); if (long && e.detail) { long = false; return; } closePop(); preApply(+b.dataset.preset); });   // detail 0: Enter / Space
+    });
     $$('.toolbar [data-pop]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openPop(b.dataset.pop, b); }));
     $('#pop').addEventListener('click', popClick);
     $('#pop').addEventListener('input', e => { const t = e.target; if (t.dataset.range === 'tr') setTrSize(+t.value); else if (t.dataset.range === 'fs') setFs(+t.value); else legendInput(e); });
