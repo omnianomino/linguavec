@@ -339,7 +339,7 @@ LV_FILE('frontend/insight.js', function (G) {
           const c = cs[i], n = document.createElement('span'), box = document.createElement('span');
           n.className = 'pn'; n.dataset.n = AB(g.kind) + (i + 1); n.dataset.k = g.kind; n.setAttribute('aria-hidden', 'true');
           n.style.setProperty('--pnc', PL(d));
-          n.dataset.tip = `병렬 ${i + 1} / ${g.items.length} · ${KIND[g.kind] || g.kind} 병렬 · 높이 ${d || 1}${c ? ' · ' + c.name : ''}${g.corr ? ' · ' + g.corr : ''}`;
+          n.dataset.tip = `${AB(g.kind)}${i + 1} (${i + 1} / ${g.items.length}) · ${KIND[g.kind] || g.kind} 병렬 · 높이 ${d || 1}${c ? ' · ' + c.name : ''}${g.corr ? ' · ' + g.corr : ''}`;
           box.className = 'pnw'; e.before(box); box.append(n, e);
         });
       });
