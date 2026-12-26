@@ -322,7 +322,8 @@ LV_FILE('frontend/insight.js', function (G) {
     });
   }
   function paintPar(root, doc, level, tint, X) {
-    root.querySelectorAll('.pnw').forEach(b => { const n = b.querySelector('.pn'); if (n) n.remove(); b.replaceWith(...b.childNodes); });
+    root.querySelectorAll('.pnw').forEach(b => { b.querySelectorAll(':scope > .pn').forEach(n => n.remove()); b.replaceWith(...b.childNodes); });
+    root.querySelectorAll('.pi').forEach(p => p.replaceWith(...p.childNodes));
     if (!doc || !level) return;
     const byId = {}; doc.sentences.forEach(s => byId[s.id] = s);
     root.querySelectorAll('.s[data-sid]').forEach(se => {
@@ -332,18 +333,42 @@ LV_FILE('frontend/insight.js', function (G) {
         const cs = g.items.map(([a, b]) => tint && tint(s, spanHead(s, a, b, parWant(g)), g)), d = D && D.get(g);
         if (tint && !cs.some(c => c && c.on)) return;   // every category of this group is switched off in the 보기 menu
         g.items.forEach(([a, b], i) => {
-          let k = a; while (k < b && PUNCT(s.words[k])) k++;
-          const e = se.querySelector(`.w[data-i="${k}"]`); if (!e) return;
-          // the number is drawn by CSS (no text: copying and the page's reading position stay as they were), and it is
-          // held to its word in one unbreakable box, so it never stays behind at the end of a line
-          const c = cs[i], n = document.createElement('span'), box = document.createElement('span');
-          n.className = 'pn'; n.dataset.n = AB(g.kind) + (i + 1); n.dataset.k = g.kind; n.setAttribute('aria-hidden', 'true');
-          n.style.setProperty('--pnc', PL(d));
-          n.dataset.tip = `${AB(g.kind)}${i + 1} (${i + 1} / ${g.items.length}) · ${KIND[g.kind] || g.kind} 병렬 · 높이 ${d || 1}${c ? ' · ' + c.name : ''}${g.corr ? ' · ' + g.corr : ''}`;
-          box.className = 'pnw'; e.before(box); box.append(n, e);
+          let k = a, z = b - 1; while (k < b && PUNCT(s.words[k])) k++; while (z > k && PUNCT(s.words[z])) z--;
+          const e = se.querySelector(`.w[data-i="${k}"]`), f = se.querySelector(`.w[data-i="${z}"]`) || e; if (!e) return;
+          // the label is drawn by CSS (no text: copying and the page's reading position stay as they were); it sits over the
+          // item's first word in one box with it (.pnw); marks of items that start on the same word stand side by side
+          const c = cs[i], n = document.createElement('span'), no = String(i + 1);
+          n.className = 'pn'; n.dataset.n = AB(g.kind) + no; n.dataset.k = g.kind; n.setAttribute('aria-hidden', 'true');
+          n.style.setProperty('--pnc', PL(d)); n.dataset.mw = ((PSH[g.kind] === 'd' ? 2.33 : 1.73) + .52 * no.length).toFixed(2);
+          n.dataset.tip = `${AB(g.kind)}${no} (${no} / ${g.items.length}) · ${KIND[g.kind] || g.kind} 병렬 · 높이 ${d || 1}${c ? ' · ' + c.name : ''}${g.corr ? ' · ' + g.corr : ''}`;
+          // a pill or pointed mark starts a little left of the word, so the line (which starts at the word) is hidden under
+          // its rounded or cut lower left corner and comes out only at its lower right
+          // on a shared first word the longer item's mark comes first, so each line leaves the mark next to it
+          let box = e.closest('.pnw'); n.dataset.len = z - k;
+          if (box && se.contains(box) && box.querySelector('.w') === e) box.insertBefore(n, box.firstChild);
+          else { box = document.createElement('span'); box.className = 'pnw'; e.before(box); box.append(n, e); }
+          let x = 0; [...box.querySelectorAll(':scope > .pn')].sort((p, q) => q.dataset.len - p.dataset.len).forEach((p, j) => {
+            x = j ? x + .3 : ({ o: -.25, d: -.55 })[PSH[p.dataset.k]] || 0; p.style.left = x ? x.toFixed(2) + 'em' : ''; x += +p.dataset.mw;
+          });
+          // the item's thin line, in the mark's colour from the mark's lower right corner to the item's end (user, 2026-12-26):
+          // one span around the item's words, wrapped at the level where its first and last word meet
+          const up = new Set(); for (let x = f; x && x !== se; x = x.parentElement) up.add(x);
+          let lca = box; while (lca !== se && !up.has(lca)) lca = lca.parentElement;
+          const kid = x => { while (x.parentElement !== lca) x = x.parentElement; return x; };
+          const pi = document.createElement('span'), rg = document.createRange();
+          pi.className = 'pi'; pi.style.setProperty('--plc', PL(d));
+          try { rg.setStartBefore(lca === box ? box : kid(box)); rg.setEndAfter(lca === box ? box : kid(f)); rg.surroundContents(pi); } catch (er) { /* the line is left out */ }
         });
       });
     });
+    // the line is the item's underline raised to the marks' lower edge: measured once, from a mark and its line's baseline
+    const n = root.querySelector('.pnw > .pn'), w = n && n.parentElement;
+    if (w && n.getClientRects().length) {
+      const t = document.createElement('i'); t.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline';
+      w.before(t); const base = t.getBoundingClientRect().bottom, fs = parseFloat(getComputedStyle(w).fontSize); t.remove();
+      const r = n.getBoundingClientRect(), k = r.height / (n.offsetHeight || r.height) || 1;   // undoes a zoom or scale on the page
+      if (fs) root.style.setProperty('--plo', (((r.bottom - base) / k - 1) / fs).toFixed(3) + 'em');
+    }
   }
 
   /* ---------- the 구 and 절 that 보기 > 문장성분 draws (app.js sentHTML) ----------

@@ -1328,7 +1328,10 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .pnw{white-space:nowrap;position:relative}
 .par-on:not(.g-word):not(.g-morph) .paper{line-height:2}   /* room above each line for the marks */
 .g-word .pnw,.g-morph .pnw{display:inline-flex;vertical-align:top}
-/* a 병렬 item's mark (절1 · 명2 …) sits just over the letters of the item's first word (≈1.5 px above a Hangul top), its left edge on the word's (user, 2026-12-26), so the text keeps its spacing; held to the word by .pnw.
+.pi{text-decoration:underline 1px var(--plc);text-underline-offset:var(--plo,-1.04em);text-decoration-skip-ink:none}
+.g-word .pi,.g-morph .pi{vertical-align:top;line-height:1.35}
+.g-word .pi .w,.g-morph .pi .w{background-image:linear-gradient(var(--plc),var(--plc))!important;background-size:100% 1px!important;background-repeat:no-repeat!important;background-position:0 calc(.168em - 1px)!important}
+/* a 병렬 item's mark (절1 · 명2 …) sits just over the letters of the item's first word (≈1.5 px above a Hangul top), its left edge on the word's, and its item's thin line (.pi, an underline raised to the mark's lower edge) comes out of its lower right corner (user, 2026-12-26); the text keeps its spacing.
    The shape is the kind of 병렬 — pill 절 · 전치사구, square 명사 · 형용사, pointed 서술어 · 부사; hollow for the 구 that modify
    (::after paints the inside) — and the colour (--pnc) its height in the 구문 트리 */
 .pn[data-n]::before{content:attr(data-n)}
