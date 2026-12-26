@@ -799,29 +799,21 @@ LV_FILE('frontend/app.js', function () {
   const UNITS = ['doc', 'para', 'sent', 'clause', 'phrase', 'word', 'morph'];
   const UNIT_INFO = { doc: '문단끼리의 흐름', para: '문장끼리의 연결', sent: '절과 구로 짠 짜임', clause: '절 안의 구', phrase: '구 안의 단어', word: '형태소 · 기본형 · 뜻', morph: '형태소마다 하는 일' };
   const CORE = ['noun', 'verb', 'subject', 'predicate', 'NP', 'VP'], CORE_KO = { pos: '명사·동사만', role: '주어·서술어만', phrase: '명사구·동사구만' };
-  const SEG_TIP = { role: '주어·서술어처럼 문장에서 맡은 일로 나눕니다', phrase: '두 단어 이상이 모여 한 품사처럼 쓰이는 덩어리로 나눕니다', clause: '주어와 서술어를 갖춘 덩어리로 나눕니다', ko: '학교 문법: 9품사 · 7문장성분', en: '영문법: 8품사 · 문장의 5요소(S·V·O·C·M)' };
-  Object.assign(SEG_TIP, { tall: '쪽을 원래 폭으로, 세로로 길게 — 세로로 긴 화면(세워 든 휴대폰 · 태블릿)에 맞춥니다', wide: '한 쪽을 화면 폭만큼 넓혀 다시 배치 — 가로로 긴 화면(모니터 · 눕힌 태블릿 · 휴대폰)에 맞춥니다' });
-  const FIT_INFO = { tall: '세로 화면: 쪽 폭은 그대로 두고 화면 높이를 다 써서 보여 줍니다.', wide: '가로 화면: 한 쪽을 화면 폭에 맞추어 넓히고, 글 · 그림 · 표를 그 폭에 다시 배치합니다. 넓은 표도 더 넓게 보입니다.' };
+  const SEG_TIP = { ko: '학교 문법: 9품사 · 7문장성분', en: '영문법: 8품사 · 문장의 5요소(S·V·O·C·M)', tall: '세로로 긴 화면(세워 든 휴대폰 · 태블릿)에 맞춥니다', wide: '가로로 긴 화면(모니터 · 눕힌 태블릿)에 맞춥니다' };
+  const FIT_INFO = { tall: '쪽 폭은 그대로, 화면 높이를 다 씁니다.', wide: '한 쪽을 화면 폭에 맞춰 넓히고 글 · 그림 · 표를 다시 배치합니다.' };
   const seg = (attr, opts, cur, label, note) => `<div class="pseg" role="radiogroup" aria-label="${label}"><span class="pseg-l">${label}${note ? `<small>${note}</small>` : ''}</span><span class="pseg-b">${opts.map(([v, n]) => `<button role="radio" ${attr}="${v}" aria-checked="${v === cur}" data-tip="${SEG_TIP[v]}">${n}</button>`).join('')}</span></div>`;
   // 의미 유사도 follows the unit: 글 · 문단 compare paragraphs, every smaller unit compares sentences
   const simUnit = () => S.unit === 'doc' || S.unit === 'para' ? '문단' : '문장';
   const FX_INFO = [['hl', '하이라이트', '단어 뒤에 배경색'], ['fg', '글자색', '글자 자체에 색'], ['size', '글자 크기', '범주마다 크게 · 작게'], ['font', '글씨체', '범주마다 명조 · 고딕 · 손글씨 …'], ['em', '강조', '범주마다 굵게 · 밑줄 · 기울임']];
-  // 병렬 numbers every 절 · 성분 · 구 joined as equals; the colour of a number is the height of its 병렬 in the 구문 트리
-  const parInfo = () => `나란히 이어진 절 · 성분 · 구 앞에 번호 — 모양은 병렬의 종류 ${LVInsight.SKEY}, 색은 구문 트리에서 그 병렬이 놓인 높이 ${LVInsight.PKEY}`;
-  // 병렬 구조 hangs under the 보기 chosen, 품사 or 문장성분
-  const parRow = () => { const n = S.par ? parTotal() : 0; return `<div class="psub" role="group" aria-label="${COLOR_KO[S.color]} — 병렬 구조">${toggle('data-pa="par"', S.par, '병렬 구조', parInfo() + (S.par ? ` — 이 글에 ${n ? n + '곳' : '없음'}` : ''), 'W', false, 'tgPar')}</div>`; };
-  /* 겹쳐 보기 hangs in the 분석 menu under what it draws: 성분 계층 under 문장 (the 성분 a sentence is built of), 구 구조 under
-     구, 어텐션 beside 의미 유사도 (both show how one item stands to the others). One at a time; each borrows the colours of the
-     chosen 보기, and none needs that unit to be chosen. */
-  const LAY_AT = { sent: 'tree', phrase: 'phrase' };
-  const layInfo = k => ({ tree: '성분(주어 · 서술어 …)에 밑줄과 이름, 안긴 절은 안쪽 틀', phrase: '구(명사구 · 동사구 …)는 상자, 절은 바깥 틀',
-    attn: S.unit === 'doc' ? '문단이 되돌아보는 문단일수록 진하게' : S.unit === 'para' ? '문장이 되돌아보는 문장일수록 진하게' : '단어가 주의를 두는 단어일수록 진하게' })[k] + (colorsOn() ? ` · ${colorName()} 색으로` : '');
-  // 구문 트리 hangs under 문장 too, above 성분 계층 (분석 › 문장)
-  const treeTg = () => toggle('data-pa="tree"', S.stree, '구문 트리', '고른 문장 아래에 절 · 성분 · 구 · 병렬을 잇는 나무 그림을 펼칩니다 — 마디를 누르면 접고 펼칩니다', 'D', false, 'tgTree');
-  const layRow = (k, pre = '') => `<div class="psub" role="group" aria-label="${pre ? '구문 트리 · ' : ''}겹쳐 보기 — ${SYN_SHORT[k]}">${pre}${toggle(`data-lay="${k}"`, S.syn === k, `${SYN_SHORT[k]}<em class="lay-t">겹쳐 보기</em>`, layInfo(k))}</div>`;
-  const FULL_IC = '<svg class="full-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 6V1.75H6M10 1.75h4.25V6M14.25 10v4.25H10M6 14.25H1.75V10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const radio = (attr, v, on, name, desc, key) => `<button class="pr" role="menuitemradio" ${attr}="${v}" aria-checked="${on}"><i class="pr-c" aria-hidden="true"></i><span class="pr-t"><b>${name}</b>${desc ? `<small>${desc}</small>` : ''}</span>${key ? `<kbd>${key}</kbd>` : ''}</button>`;
-  const toggle = (attr, on, name, desc, key, off, id) => `<button class="pr sw" role="menuitemcheckbox" ${attr} aria-checked="${!!on}"${off ? ' disabled' : ''}${id ? ` id="${id}"` : ''}><span class="pr-t"><b>${name}</b>${desc ? `<small>${desc}</small>` : ''}</span>${key ? `<kbd>${key}</kbd>` : ''}<i class="pr-sw" aria-hidden="true"></i></button>`;
+  // 병렬 구조 shows under the 보기 chosen (품사 or 문장성분): the shape of a number is the kind of 병렬, its colour the height in the 구문 트리
+  const parRow = () => { const n = S.par ? parTotal() : 0; return toggle('data-pa="par"', S.par, '병렬 구조', S.par ? `이 글에 ${n ? n + '곳' : '없음'}` : '나란히 이어진 말에 번호', 'W', 0, 'tgPar', '나란히 이어진 절 · 성분 · 구 앞에 번호 — 모양은 병렬의 종류, 색은 구문 트리에서의 높이') + (S.par ? `<div class="pkeys">${LVInsight.SKEY}${LVInsight.PKEY}</div>` : ''); };
+  // 겹쳐 보기: one layer at a time over the text, in the colours of the chosen 보기
+  const layInfo = k => ({ off: '하나를 골라 본문 위에 겹칩니다.', tree: '성분(주어 · 서술어 …)에 밑줄과 이름, 안긴 절은 안쪽 틀', phrase: '구(명사구 · 동사구 …)는 상자, 절은 바깥 틀',
+    attn: S.unit === 'doc' ? '문단이 되돌아보는 문단일수록 진하게' : S.unit === 'para' ? '문장이 되돌아보는 문장일수록 진하게' : '단어가 주의를 두는 단어일수록 진하게' })[k];
+  // a menu row: name and a short note on one line, the longer explanation on hover (tip); a switch at the end
+  const toggle = (attr, on, name, desc, key, off, id, tip) => `<button class="pr sw" role="menuitemcheckbox" ${attr} aria-checked="${!!on}"${off ? ' disabled' : ''}${id ? ` id="${id}"` : ''}${tip ? ` data-tip="${tip}"` : ''}><span class="pr-t"><b>${name}</b>${desc ? `<small>${desc}</small>` : ''}</span>${key ? `<kbd>${key}</kbd>` : ''}<i class="pr-sw" aria-hidden="true"></i></button>`;
+  // one choice out of a few, as a full-width row (분석 단위 · 보기 · 겹쳐 보기 · 전체화면 맞춤); what each does shows on hover
+  const segw = (attr, opts, cur, tips, label) => `<div class="pseg-b full" role="radiogroup" aria-label="${label}">${opts.map(([v, n], i) => `<button role="radio" ${attr}="${v}" aria-checked="${v === cur}" data-tip="${tips[i]}">${n}</button>`).join('')}</div>`;
   /* 표시 menu, below the five switches: one row per category with every control in its own column — highlight colour · text colour
      · size · typeface · bold/underline/italic. A column whose way is off is dimmed but still works: changing a value there switches
      that way on (fxOn). The first cell previews the category as it looks in the text. */
@@ -850,25 +842,21 @@ LV_FILE('frontend/app.js', function () {
   // 표시: the five ways as tiles, at the foot of the 보기 menu and atop its own pop-up
   const fxTiles = () => `<div class="fxsw" role="group" aria-label="표시 방법">${FX_INFO.map(([f, n, dsc]) => `<button class="fxb" data-fx="${f}" role="switch" aria-checked="${!!S.fx[f]}" title="${n} — ${dsc}">${FX_ICON[f]}<b>${n}</b><i class="fxb-d" aria-hidden="true"></i></button>`).join('')}</div>`;
   function popHTML(k) {
-    if (k === 'unit') return `<h4 id="popTitle">분석 단위 <span>숫자 1–7 · 구문 트리 D · 겹쳐 보기 Y</span></h4><div class="pl" role="menu">${UNITS.map((u, i) => radio('data-unit', u, S.unit === u, UNIT_KO[u], UNIT_INFO[u], i + 1) + (LAY_AT[u] ? layRow(LAY_AT[u], u === 'sent' ? treeTg() : '') : '')).join('')}</div>
-      <h4>관계 보기</h4><div class="pl">${toggle('data-pa="sim"', S.sim, '의미 유사도', `고른 ${simUnit()}과 뜻이 가까운 ${simUnit()}일수록 진하게 — 글·문단 단위는 문단끼리, 그보다 작은 단위는 문장끼리`, 'M', false, 'tgSim')}${layRow('attn')}</div>
-      <h4>분석 방식</h4><div class="pl">${toggle('data-pa="precise"', PX.on, '정밀분석', `${esc(T('ai'))}가 화면에 보이는 문장부터 품사·성분을 다시 확인해 본문에 적용합니다. 끄면 자체 분석(규칙 기반 추정)`, '', false, 'tgPrecise')}<p class="pop-n px-info"></p></div>
-      <div class="pop-f"><button data-pa="panel" data-tab="analysis">분석 패널에서 자세히 보기<kbd>]</kbd></button></div>`;
+    if (k === 'unit') return `<h4 id="popTitle">분석 단위 <span><kbd>1</kbd>–<kbd>7</kbd></span></h4>${segw('data-unit', UNITS.map(u => [u, UNIT_KO[u]]), S.unit, UNITS.map((u, i) => `${UNIT_INFO[u]} (${i + 1})`), '분석 단위')}<p class="pop-n">${UNIT_KO[S.unit]} — ${UNIT_INFO[S.unit]}</p>
+      <h4>문장 구조</h4><div class="pl">${toggle('data-pa="tree"', S.stree, '구문 트리', '고른 문장 아래 나무 그림', 'D', 0, 'tgTree', '고른 문장 아래에 절 · 성분 · 구 · 병렬을 잇는 나무 그림 — 마디를 누르면 접고 펼칩니다')}</div>
+      <h4>겹쳐 보기 <span><kbd>Y</kbd></span></h4>${segw('data-syn', ['off', 'tree', 'phrase', 'attn'].map(v => [v, v === 'off' ? '끔' : SYN_SHORT[v]]), S.syn, ['off', 'tree', 'phrase', 'attn'].map(layInfo), '겹쳐 보기')}<p class="pop-n">${layInfo(S.syn)}</p>
+      <h4>관계 · 방식</h4><div class="pl">${toggle('data-pa="sim"', S.sim, '의미 유사도', `뜻이 가까운 ${simUnit()}일수록 진하게`, 'M', 0, 'tgSim', '글 · 문단 단위는 문단끼리, 그보다 작은 단위는 문장끼리 견줍니다')}${toggle('data-pa="precise"', PX.on, '정밀분석', `${esc(T('ai'))}가 품사 · 성분을 다시 확인`, '', 0, 'tgPrecise', '화면에 보이는 문장부터 다시 확인해 본문에 적용합니다. 끄면 자체 분석(규칙 기반 추정)')}<p class="pop-n px-info"></p></div>
+      <div class="pop-f"><button data-pa="panel" data-tab="analysis">분석 패널에서 자세히<kbd>]</kbd></button></div>`;
     if (k === 'color') {
-      const sc = S.color === 'role', lg = std();
-      let h = `<h4 id="popTitle">무엇으로 색을 나눌까 <span>C</span></h4><div class="pl" role="menu">${radio('data-color', 'none', S.color === 'none', '보기 없음', '색 없이 원문 그대로')}${radio('data-color', 'pos', S.color === 'pos', '품사', lg === 'ko' ? '명사 · 동사 · 조사 … 학교 문법의 아홉 갈래' : '명사 · 동사 · 전치사 … 영문법의 여덟 갈래와 한정사 · 조동사 · 수사')}${S.color === 'pos' ? parRow() : ''}${radio('data-color', 'role', sc, '문장성분', '주어 · 서술어 · 목적어 … 문장에서 맡은 일')}${sc ? parRow() : ''}</div>`;
-      // 문장성분 colours each 성분 the way 품사 colours each 품사 (표시 below); 병렬 구조 hangs under either
+      const lg = std(), m = S.color, d = { none: '색 없이 원문 그대로', pos: lg === 'ko' ? '명사 · 동사 · 조사 … 학교 문법의 아홉 갈래' : '명사 · 동사 · 전치사 … 영문법의 여덟 갈래와 한정사 · 조동사 · 수사', role: '주어 · 서술어 · 목적어 … 문장에서 맡은 일' };
+      let h = `<h4 id="popTitle">보기 <span><kbd>C</kbd></span></h4>${segw('data-color', [['none', '없음'], ['pos', '품사'], ['role', '문장성분']], m, [d.none, d.pos, d.role], '보기')}<p class="pop-n">${d[m]}</p>`;
       if (catList()) {
         const P = parallelCounts();
-        h += `<div class="pseg-w">${seg('data-std', [['ko', '한국어'], ['en', '영어']], lg, '문법 기준', S.std ? '' : '글에 맞춤')}</div>`;
-        [sc ? 'role' : 'pos'].forEach((m, i) => {
-          h += `<h4>${STD_KO[lg]} ${colorName()}의 범주${i ? '' : ' <span>하나를 누르면 그것만 · 더 누르면 함께</span>'}</h4><div class="pchips">${catChips(m, P.cat || {})}</div>`
-            + (CORE_KO[m] ? `<div class="pacts"><button data-m="${m}" data-lg="core">${CORE_KO[m]}</button></div>` : '');
-        });
-        h += `<p class="pop-n">범주에 마우스를 올리면 뜻을 보여 줍니다. ${lg === 'ko' ? '영어' : '한국어'} 문장은 가장 가까운 ${STD_KO[lg]} 범주로 칠합니다.</p>`;
-        h += `<h4>표시 <span>${colorName()}을 어떻게 드러낼까 · 여럿을 함께</span></h4>${fxTiles()}`;
+        h += `<div class="pl">${parRow()}</div><div class="pseg-w">${seg('data-std', [['ko', '한국어'], ['en', '영어']], lg, '문법 기준', S.std ? '' : '글에 맞춤')}</div>`
+          + `<h4>${colorName()} 범주 <span>하나만 · 더 누르면 함께</span></h4><div class="pchips">${catChips(m, P.cat || {})}${CORE_KO[m] ? `<button class="core" data-m="${m}" data-lg="core">${CORE_KO[m]}</button>` : ''}</div>`
+          + `<h4>표시 <span>여럿을 함께</span></h4>${fxTiles()}`;
       }
-      return h + `<div class="pop-f">${colorsOn() ? `<button data-open="fx">${colorName()}마다 색 · 크기 · 글씨체 · 강조 바꾸기</button>` : ''}<button data-open="preset">보기 프리셋 1 · 2 · ★ — 저장 · 관리</button></div>`;
+      return h + `<div class="pop-f">${colorsOn() ? `<button data-open="fx">${colorName()}마다 색 · 크기 · 글씨체 · 강조</button>` : ''}<button data-open="preset">보기 프리셋 1 · 2 · ★</button></div>`;
     }
     if (k === 'preset') {
       const row = n => {
@@ -885,16 +873,10 @@ LV_FILE('frontend/app.js', function () {
     }
     if (k === 'read') {
       const figs = S.proj && S.proj.figs && Object.keys(S.proj.figs).length;
-      return `<h4 id="popTitle">읽기</h4><div class="pl" role="menu">
-        ${toggle('data-pa="paged"', S.paged, '페이지 넘김', '한 쪽씩 나누어 옆으로 쓸어 넘기기 · 끄면 위아래 스크롤', 'B')}
-        ${toggle('data-pa="focus"', S.focus, '집중', '고른 문장만 또렷하게, 나머지는 흐리게', 'F')}
-        ${toggle('data-pa="tr"', S.showTr, '번역 병기', '문장마다 아래에 번역을 함께 놓기', 'T')}
-        ${S.showTr ? trRow() : ''}
-        ${figs ? toggle('data-pa="fig"', S.showFig, '그림·표', 'PDF에서 가져온 그림과 표 펼치기', 'G') : ''}
-        <button class="pr" data-pa="speak"><i class="pr-c pr-spk" aria-hidden="true"></i><span class="pr-t"><b>소리 내어 읽기</b><small>고른 문장을 읽어 줍니다</small></span><kbd>R</kbd></button></div>
+      return `<h4 id="popTitle">읽기</h4><div class="pl" role="menu">${toggle('data-pa="paged"', S.paged, '페이지 넘김', '옆으로 넘겨 읽기', 'B', 0, 0, '한 쪽씩 나누어 옆으로 쓸어 넘기기 · 끄면 위아래 스크롤')}${toggle('data-pa="focus"', S.focus, '집중', '고른 문장만 또렷하게', 'F')}${toggle('data-pa="tr"', S.showTr, '번역 병기', '문장 아래에 번역', 'T')}${S.showTr ? trRow() : ''}${figs ? toggle('data-pa="fig"', S.showFig, '그림·표', 'PDF의 그림과 표', 'G') : ''}<button class="pr one" data-pa="speak"><i class="pr-c pr-spk" aria-hidden="true"></i><span class="pr-t"><b>소리 내어 읽기</b><small>고른 문장</small></span><kbd>R</kbd></button></div>
         <h4>본문 글자 크기</h4>${fsRow()}
-        <h4>전체화면 맞춤 <span>${FULL_IC} 단추나 Z로 전체화면</span></h4><div class="pseg-w">${seg('data-fit', [['tall', '세로 화면'], ['wide', '가로 화면']], S.fit, '화면', 'O')}</div><p class="pop-n">${FIT_INFO[S.fit]}</p>
-        <div class="pop-f"><button data-pa="panel" data-tab="translate">번역 방식 · 언어 · 내보내기 — 번역 탭</button></div>`;
+        <h4>전체화면 맞춤 <span><kbd>O</kbd></span></h4>${segw('data-fit', [['tall', '세로 화면'], ['wide', '가로 화면']], S.fit, [SEG_TIP.tall, SEG_TIP.wide], '전체화면 맞춤')}<p class="pop-n">${FIT_INFO[S.fit]}</p>
+        <div class="pop-f"><button data-pa="panel" data-tab="translate">번역 방식 · 언어 · 내보내기</button></div>`;
     }
     return '';
   }
@@ -914,7 +896,7 @@ LV_FILE('frontend/app.js', function () {
     $$('[data-pop]').forEach(b => b.setAttribute('aria-expanded', b === POP.a));
     const p = $('#pop'); p.dataset.k = k; p.hidden = false;
     renderPop(true);
-    const f = p.querySelector('.pr[aria-checked=true]') || p.querySelector('.pr, button'); if (f) f.focus({ preventScroll: true });
+    const f = p.querySelector('[aria-checked=true]') || p.querySelector('.pr, button'); if (f) f.focus({ preventScroll: true });
   }
   function closePop(back) {
     if (!POP.k) return;
@@ -953,7 +935,7 @@ LV_FILE('frontend/app.js', function () {
 
     if (b.dataset.std) return setStd(b.dataset.std);
     if (b.dataset.syn) return setSyn(b.dataset.syn);
-    if (b.dataset.lay) return setSyn(S.syn === b.dataset.lay ? "off" : b.dataset.lay);
+
     if (b.dataset.fx) return setFx(b.dataset.fx, !S.fx[b.dataset.fx]);
     if (b.dataset.fit) return setFit(b.dataset.fit);
     if (b.dataset.pre) return preApply(+b.dataset.pre);

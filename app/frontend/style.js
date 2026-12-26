@@ -942,12 +942,12 @@ select,input[type=text],textarea{border-radius:10px}
 :root[data-mode=white] .ins-tg[aria-pressed=true]{background:var(--track);color:var(--lv-red)}
 @media (max-width:1699px){.ins-tg span{display:none}.ins-tg{padding:0 8px}}
 /* ---- the menu: a translucent sheet under the header it came from ---- */
-.pop{position:fixed;z-index:60;left:10px;top:60px;width:344px;max-width:calc(100vw - 20px);border-radius:14px;color:var(--ink);background:color-mix(in srgb,var(--paper) 92%,transparent);-webkit-backdrop-filter:saturate(180%) blur(26px);backdrop-filter:saturate(180%) blur(26px);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 11%,transparent),0 18px 48px #0000002e,0 4px 12px #00000014;animation:lvPop .2s cubic-bezier(.2,.8,.2,1) both;transform-origin:top left}
+.pop{position:fixed;z-index:60;left:10px;top:60px;width:344px;max-width:calc(100vw - 20px);border-radius:14px;color:var(--ink);background:color-mix(in srgb,var(--paper) 97%,transparent);-webkit-backdrop-filter:saturate(180%) blur(26px);backdrop-filter:saturate(180%) blur(26px);box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 11%,transparent),0 18px 48px #0000002e,0 4px 12px #00000014;animation:lvPop .2s cubic-bezier(.2,.8,.2,1) both;transform-origin:top left}
 .pop[hidden]{display:none}
 .pop[data-k=fx]{width:400px}
 .pop-ar{position:absolute;top:-6px;left:24px;width:12px;height:12px;transform:rotate(45deg);background:var(--paper);box-shadow:-1px -1px 0 color-mix(in srgb,var(--ink) 11%,transparent);border-radius:2px 0 0 0}
 .pop-b{position:relative;overflow:auto;padding:6px;max-height:70vh;overscroll-behavior:contain;border-radius:14px}
-.pop h4{margin:10px 10px 4px;font:700 11px/1.2 var(--ui);color:var(--mute);letter-spacing:.02em;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pop h4{margin:14px 12px 6px;font:700 11px/1.2 var(--ui);color:var(--mute);letter-spacing:.02em;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .pop h4:first-child{margin-top:6px}
 .pop h4 span{font-weight:500;opacity:.85;letter-spacing:0}
 .pop .pl{display:flex;flex-direction:column;gap:1px}
@@ -959,11 +959,20 @@ select,input[type=text],textarea{border-radius:10px}
 .pop .pr-t{display:flex;flex-direction:column;gap:2px;min-width:0}
 .pop .pr-t b{font:600 13.5px/1.3 var(--ui);display:inline-flex;align-items:center;gap:7px}
 .pop .pr-t small{font:400 11.5px/1.4 var(--ui);color:var(--mute)}
+/* one line per row: the name, then a short note cut to fit (the full explanation is the row's hover tip) */
+.pop .pr:is(.sw,.one) .pr-t{flex-direction:row;align-items:baseline;gap:8px}
+.pop .pr:is(.sw,.one) .pr-t b{flex:none}
+.pop .pr.sw .pr-sw{grid-column:3}
+.pop .pr:is(.sw,.one) .pr-t small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pop kbd{opacity:.75}
+/* a full-width row of choices */
+.pop .pseg-b.full{display:flex;margin:0 10px;padding:3px;border-radius:10px}
+.pop .pseg-b.full button{flex:1;min-width:0;padding:8px 2px;white-space:nowrap}
+.pop .pseg-b.full+.pop-n{margin:7px 12px 4px}
+.pop .pkeys{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 12px 6px}
 .pop kbd{font:500 10.5px/1 var(--ui);color:var(--mute);border:1px solid color-mix(in srgb,var(--ink) 15%,transparent);border-bottom-width:2px;border-radius:5px;padding:3px 5px;min-width:19px;text-align:center;background:none}
 .pop .pr-c{width:16px;height:16px;display:block}
 .pop .pr[aria-checked=true] .pr-c::before{content:"";display:block;width:5px;height:10px;margin:1px 0 0 5px;border:solid var(--lv-red);border-width:0 2.2px 2.2px 0;transform:rotate(45deg)}
-.pop .pr[role=menuitemradio][aria-checked=true] .pr-t b{color:var(--ink)}
-.pop .pr[role=menuitemradio]:not([aria-checked=true]) .pr-t b{font-weight:500}
 .pop .pr-spk::before{content:"";display:block;width:14px;height:14px;margin:1px;background:currentColor;opacity:.7;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 6h3l4-3v10l-4-3H2z'/%3E%3Cpath d='M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 6h3l4-3v10l-4-3H2z'/%3E%3Cpath d='M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
 /* switches */
 .pop .pr-sw{width:36px;height:22px;border-radius:980px;background:color-mix(in srgb,var(--ink) 17%,transparent);position:relative;transition:background .2s var(--ease)}
@@ -989,8 +998,8 @@ select,input[type=text],textarea{border-radius:10px}
 .pop .lg em{font-style:normal;font-size:11px;opacity:.75}
 .pop .lg .par{font:700 10.5px/1 var(--ui);padding:2px 5px;border-radius:980px;background:color-mix(in srgb,currentColor 13%,transparent);opacity:1}
 .pop .pacts{display:flex;gap:6px;padding:6px 10px 6px;flex-wrap:wrap}
-.pop .pacts button{border:0;background:var(--track);color:var(--ink);border-radius:980px;padding:6px 12px;font:500 12px var(--ui);cursor:pointer;min-height:28px}
-.pop .pacts button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.pop .pacts button,.pop .pchips .core{border:0;background:var(--track);color:var(--ink);border-radius:980px;padding:6px 12px;font:500 12px var(--ui);cursor:pointer;min-height:28px}
+.pop .pacts button:hover,.pop .pchips .core:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
 .pop .prange{display:flex;align-items:center;gap:6px;padding:4px 10px 8px 12px}
 .pop .prange input{flex:1;min-width:60px;accent-color:var(--lv-red)}
 .pop .prange button{border:0;background:var(--track);color:var(--ink);border-radius:7px;min-width:34px;height:28px;font:600 12px var(--ui);cursor:pointer}
@@ -1057,10 +1066,6 @@ select,input[type=text],textarea{border-radius:10px}
 .pane .lnk{border:0;background:none;padding:0;color:var(--lv-red);font:600 inherit;font-size:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 @media (prefers-reduced-motion:reduce){.pop,.pop.sheet{animation:none}}
 /* choices in a menu read on one line: the name, then a short note */
-.pop .pr[role=menuitemradio]{padding-top:6px;padding-bottom:6px}
-.pop .pr[role=menuitemradio] .pr-t{flex-direction:row;align-items:baseline;gap:9px}
-.pop .pr[role=menuitemradio] .pr-t b{flex:none}
-.pop .pr[role=menuitemradio] .pr-t small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* ===== pass 4: the toolbar is four buttons that show only what is chosen; 표시 has all its controls in one table ===== */
 .toolbar{gap:4px;align-items:center;padding-top:6px;padding-bottom:6px}
 @media (min-width:901px){.toolbar>#foldTools{top:calc(50% - 17px)}}
@@ -1276,7 +1281,6 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .pop .psub .pseg{padding:2px 0 2px 2px;flex-wrap:wrap}
 .pop .psub .pr.sw{padding-left:4px}
 .pop .pl>.psub{margin-top:-1px;padding-top:2px}
-.pop .lay-t{font:600 10px/1 var(--ui);font-style:normal;color:var(--mute);background:var(--track);padding:3px 6px;border-radius:980px}
 .pop[data-k=color]{width:392px}
 .pop h4 .full-ic{width:12px;height:12px;vertical-align:-2px}
 /* 표시, opened from the 보기 menu in a pop-up of its own: ‹ 보기 goes back */
