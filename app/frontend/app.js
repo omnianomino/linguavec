@@ -222,7 +222,9 @@ LV_FILE('frontend/app.js', function () {
     if (!text || !text.trim()) { toast('읽을 텍스트가 없습니다.'); return; }
     $('#reader').innerHTML = '<p class="empty">문서를 분석하는 중…</p>';
     await new Promise(r => setTimeout(r, 20));
-    const doc = await api('engine.build', { text, meta: { title }, figs: (extra && extra.figs) || undefined });
+    let doc;
+    try { doc = await api('engine.build', { text, meta: { title }, figs: (extra && extra.figs) || undefined }); }
+    catch (e) { console.error(e); renderReader(); toast('문서를 분석하지 못했습니다: ' + (e && e.message || e), 6000); return; }
     S.doc = doc;
     S.proj = Object.assign({ title: title || '제목 없음', source: text, created: new Date().toISOString(), saved: null, ann: {}, notebook: '', vocab: [], tr: {}, trp: {}, tro: {}, trg: {}, ai: {}, px: {}, ink: null, figs: {} }, extra || {});
     LVInk.migrate(S.proj, doc); LVInk.reset();

@@ -1062,7 +1062,7 @@ LV_FILE('backend/engine.js', function (G) {
     const PERSON_KO = /(사람|아저씨|아주머니|할머니|할아버지|어머니|아버지|엄마|아빠|선생님|학생|아이|친구|형|누나|언니|오빠|동생|남편|아내|교수|연구자|연구진|직원|손님|주인|아들|딸|이웃|기자|부모|가족|소년|소녀|청년|노인|의사|환자|시민|주민|선수|감독)(들)?$/;
     const ajTakes = (q, w) => (q.jk === 's' && !((q.pos === '대명사' || PERSON_KO.test(q.lemma || q.t)) && !/^(많|적|없|있|드문|흔한)/.test(w.t))) ||
       /^(와|과|보다|처럼|만큼|같이)$/.test(q.josa || '') || (/^(에|에게)$/.test(q.josa || '') && AJ_E.test(w.t));
-    const subjOf = (a, b) => { for (let k = a; k < b; k++) if (words[k].jk === 's' && !(words[k + 1] && /^(되|된|될|됐|아니|아닌)/.test(words[k + 1].t))) return true; return false; };
+    const subjOf = (a, b) => { for (let k = a; k < Math.min(b, n); k++) if (words[k].jk === 's' && !(words[k + 1] && /^(되|된|될|됐|아니|아닌)/.test(words[k + 1].t))) return true; return false; };
     // the kind of clause that word i closes, if any
     const ends = i => {
       const w = words[i];
@@ -1378,13 +1378,21 @@ LV_FILE('backend/engine.js', function (G) {
   /* ---------- sentence analysis ---------- */
   function analyzeSentence(text, langHint, ctx) {
     const lang = langHint || detectLang(text);
-    const words = lang === 'ko' ? tagKorean(text, ctx) : tagEnglish(text);
-    const clauses = lang === 'ko' ? clausesKorean(words) : clausesEnglish(words);
-    let phrases = [];
-    clauses.forEach(c => {
-      if (lang === 'ko') phrases = phrases.concat(rolesKorean(words, c));
-      else { const p = phrasesEnglish(words, c); rolesEnglish(words, c, p); phrases = phrases.concat(p); for (let k = c.from; k < c.to - 1; k++) if (!words[k].role && /^(both|either|neither)$/i.test(words[k].t)) words[k].role = words[k + 1].role; }
-    });
+    let words = lang === 'ko' ? tagKorean(text, ctx) : tagEnglish(text), clauses, phrases = [];
+    const parse = whole => {
+      clauses = whole ? [{ type: 'main', from: 0, to: words.length }] : lang === 'ko' ? clausesKorean(words) : clausesEnglish(words);
+      clauses.forEach(c => {
+        if (lang === 'ko') phrases = phrases.concat(rolesKorean(words, c));
+        else { const p = phrasesEnglish(words, c); rolesEnglish(words, c, p); phrases = phrases.concat(p); for (let k = c.from; k < c.to - 1; k++) if (!words[k].role && /^(both|either|neither)$/i.test(words[k].t)) words[k].role = words[k + 1].role; }
+      });
+    };
+    // a sentence the rules trip over is read again as one clause, so one odd sentence never stops the whole document
+    try { parse(false); }
+    catch (e) {
+      console.warn('LinguaVec: sentence read as one clause after an error —', e && e.message, text.slice(0, 80));
+      words = lang === 'ko' ? tagKorean(text, ctx) : tagEnglish(text); phrases = [];
+      try { parse(true); } catch (e2) { clauses = [{ type: 'main', from: 0, to: words.length }]; phrases = []; }
+    }
     // remember whether each token had whitespace before it in the original text
     let cur = 0;
     words.forEach(w => {
