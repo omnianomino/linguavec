@@ -346,7 +346,8 @@ LV_FILE('frontend/insight.js', function (G) {
           // on a shared first word the longer item's mark comes first, so each line leaves the mark next to it
           let box = e.closest('.pnw'); n.dataset.len = z - k;
           if (box && se.contains(box) && box.querySelector('.w') === e) box.insertBefore(n, box.firstChild);
-          else { box = document.createElement('span'); box.className = 'pnw'; e.before(box); box.append(n, e); }
+          // (a word that may be longer than a line — a contents line's run of dots — may wrap: style.js)
+          else { box = document.createElement('span'); box.className = e.classList.contains('wl') ? 'pnw pnw-l' : 'pnw'; e.before(box); box.append(n, e); }
           let x = 0; [...box.querySelectorAll(':scope > .pn')].sort((p, q) => q.dataset.len - p.dataset.len).forEach((p, j) => {
             x = j ? x + .3 : ({ o: -.25, d: -.55 })[PSH[p.dataset.k]] || 0; p.style.left = x ? x.toFixed(2) + 'em' : ''; x += +p.dataset.mw;
           });

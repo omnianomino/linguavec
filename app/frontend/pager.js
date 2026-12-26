@@ -318,7 +318,21 @@ LV_FILE('frontend/pager.js', function (G) {
   function unwrap() {
     const r = R(), f = F(); if (!r || !f) return; showAll(); unslice();
     for (const tw of f.querySelectorAll('.pg-pan')) { const P = pans.get(tw); if (P) panning.delete(P); pans.delete(tw); tw.style.removeProperty('--pan'); tw.classList.remove('pg-l', 'pg-r'); }
+    for (const n of f.querySelectorAll('.pn.pg-seat')) { n.classList.remove('pg-seat'); n.style.removeProperty('translate'); }
     r.append(...f.childNodes); f.remove(); if (mo) mo.takeRecords();
+  }
+  // a 병렬 mark (insight.js) in a table row cut over two pages is set by the browser from where the row goes on in the next
+  // page (over the heading row repeated there), not from its word: such a mark is moved back, by the difference, to just
+  // above its word, as everywhere else (bottom .4em into the word's box, its own left offset kept)
+  function seatMarks(f) {
+    for (const n of f.querySelectorAll('.pn.pg-seat')) { n.classList.remove('pg-seat'); n.style.removeProperty('translate'); }
+    const ms = [...f.querySelectorAll('tr.pg-cut .pnw > .pn')]; if (!ms.length) return;
+    const moves = ms.map(n => {
+      const a = n.getBoundingClientRect(), r = n.parentElement.getClientRects()[0], H = n.offsetHeight; if (!r || !H) return null;
+      const tx = r.left + (parseFloat(n.style.left) || 0) * H / 1.25 - a.left, ty = r.top + .32 * H - a.bottom;
+      return Math.abs(tx) > 1 || Math.abs(ty) > 1 ? [n, tx, ty] : null;
+    });
+    for (const m of moves) if (m) { m[0].classList.add('pg-seat'); m[0].style.translate = `${m[1].toFixed(1)}px ${m[2].toFixed(1)}px`; }
   }
 
   /* ---------- the layout ---------- */
@@ -396,6 +410,7 @@ LV_FILE('frontend/pager.js', function (G) {
     const slide = [...tables].filter(([, m]) => m.wide).map(([tw]) => panMax(panOf(tw)));
     for (const P of slide) { P.p = Math.max(0, Math.min(P.max, P.p)); panShow(P); }
     measure();
+    seatMarks(f);
     sliceAll();
     // the side arrows and the page bar sit around the sheet
     if (nav) {

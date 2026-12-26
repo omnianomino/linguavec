@@ -203,11 +203,12 @@ kbd{font:12px "IBM Plex Sans KR";border:1px solid var(--line);border-bottom-widt
 .g-phrase .ph{border-bottom:2px solid var(--mute);padding:0 .1em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .g-phrase .ph::after{content:attr(data-k);font:600 10px/1 "IBM Plex Sans KR";color:var(--mute);vertical-align:sub;margin-left:1px}
 .g-word .paper,.g-morph .paper{line-height:2.9}
-.g-word .w,.g-morph .w{display:inline-flex;flex-direction:column;align-items:center;vertical-align:top;line-height:1.35;padding:0 2px;margin:0 1px}
-.g-word .w::after,.g-morph .w::after{content:attr(data-l);font:500 10px/1.2 "IBM Plex Sans KR";color:var(--mute);white-space:nowrap}
+.g-word span.w,.g-morph span.w{display:inline-flex;flex-direction:column;align-items:center;vertical-align:top;line-height:1.35;padding:0 2px;margin:0 1px}
+.g-word span.w.wl,.g-morph span.w.wl{max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}   /* a long word (app.js: over 12 letters, e.g. a contents line's run of dots) may wrap inside its box instead of running on into the next page */
+.g-word span.w::after,.g-morph span.w::after{content:attr(data-l);font:500 10px/1.2 "IBM Plex Sans KR";color:var(--mute);white-space:nowrap}
 .w .m+.m::before{content:"";display:none}
-.g-morph .w .m+.m::before{content:"·";display:inline;color:var(--acc);margin:0 1px}
-.g-morph .w::after{content:attr(data-ml)}
+.g-morph span.w .m+.m::before{content:"·";display:inline;color:var(--acc);margin:0 1px}
+.g-morph span.w::after{content:attr(data-ml)}
 
 /* colour overlays are generated per category by app.js (#catStyle), so each can be switched off or resized */
 .m{border-radius:2px}
@@ -1326,8 +1327,11 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 #reader .cl[data-cx*=b]::before,#reader .ph[data-cx*=a]::after{content:none}
 /* 병렬 on the page: a number in a filled circle before each item, coloured by the height of its 병렬 in the 구문 트리 */
 .pnw{white-space:nowrap;position:relative}
-.par-on:not(.g-word):not(.g-morph) .paper{line-height:2}   /* room above each line for the marks */
-.g-word .pnw,.g-morph .pnw{display:inline-flex;vertical-align:top}
+.pnw.pnw-l{white-space:normal;word-break:keep-all}   /* a long word under a mark (a contents line's run of dots) may wrap, so it never runs on into the next page */
+.pnw-l>.pn[data-n]{bottom:calc(100% - .4em - 1px)}   /* (its line, wrapped, gets no room for the mark from the ::after below, so the mark keeps within it) */
+.par-on:not(.g-word):not(.g-morph) .paper{line-height:2.15}
+.par-on:not(.g-word):not(.g-morph) .pnw::after{content:"";display:inline-block;width:0;height:1.53em;vertical-align:baseline}   /* a marked word's line reaches up to the top of its mark: on a page's first line the mark stays on that page (above the line, a column turn would leave a sliver of it at the foot of the page before) */
+.g-word .pnw,.g-morph .pnw{display:inline-flex;vertical-align:top;max-width:100%}
 .pi{text-decoration:underline 1px var(--plc);text-underline-offset:var(--plo,-1.04em);text-decoration-skip-ink:none}
 .g-word .pi,.g-morph .pi{vertical-align:top;line-height:1.35}
 .g-word .pi .w,.g-morph .pi .w{background-image:linear-gradient(var(--plc),var(--plc))!important;background-size:100% 1px!important;background-repeat:no-repeat!important;background-position:0 calc(.168em - 1px)!important}

@@ -404,7 +404,7 @@ LV_FILE('frontend/app.js', function () {
     const j = s.lang === 'ko' && pk[0] !== 'josa' ? morph.findIndex((m, i) => i && /조사$/.test(m.p)) : -1;
     const inner = morph.length > 1 ? '<span class="wi">' + morph.map((m, i) => `<span class="m" data-mp="${esc(m.p)}"${j > 0 ? dAttr(['kc', 'ec'], i < j ? pk : ['josa', null]) : ''}>${esc(m.t)}</span>`).join('') + '</span>' : esc(w.t);
     const label = posName(w.pos) + (w.role ? '·' + ROLE_KO[w.role] : '');
-    return `<span class="w${a.hl ? ' hl-' + a.hl : ''}" data-i="${k}" data-p="${esc(w.pos)}"${j > 0 ? '' : dAttr(['kc', 'ec'], pk)}${w.role ? ` data-r="${w.role}"` : ''}${dAttr(['kr', 'er'], roleKeys(s, w))} data-lm="${esc((w.lemma || w.t).toLowerCase())}" data-l="${esc(label)}" data-ml="${esc(morph.map(m => m.l || m.p).join('·'))}">${inner}</span>`;
+    return `<span class="w${w.t.length > 12 ? ' wl' : ''}${a.hl ? ' hl-' + a.hl : ''}" data-i="${k}" data-p="${esc(w.pos)}"${j > 0 ? '' : dAttr(['kc', 'ec'], pk)}${w.role ? ` data-r="${w.role}"` : ''}${dAttr(['kr', 'er'], roleKeys(s, w))} data-lm="${esc((w.lemma || w.t).toLowerCase())}" data-l="${esc(label)}" data-ml="${esc(morph.map(m => m.l || m.p).join('·'))}">${inner}</span>`;
   }
   /* figures and tables imported from a PDF: a picture with its caption; folded to a one-line chip when hidden */
   function figHTML(p, pi) {
