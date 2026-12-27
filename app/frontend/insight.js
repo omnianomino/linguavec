@@ -415,10 +415,11 @@ LV_FILE('frontend/insight.js', function (G) {
      word over the space to the middle of the next (user, 2026-12-26). The spaces carry the line too (.tlsp), so it runs
      unbroken through a sentence; a punctuation mark takes the colour between its neighbours. A line, not a highlight:
      the colours of the 보기 underneath stay as they are (style.js draws it as a background just over the letters).
-     물결 (트리 선 › 물결, ⇧L; user, 2026-12-27): its thickness follows the height as well — the highest the sentence shows
-     1.5× (7.5 px), each height lower .25× less, the fifth and lower .5× (2.5 px), a word only the sentence holds 1.5× (it
-     hangs from the top of the tree). Each word and space gets its band's colours (--tlL · --tlC · --tlR: at its left edge,
-     middle, right edge) and thicknesses (--ta · --tm · --tz, × 5 px); style.js draws the band of them. */
+     물결 (트리 선 › 물결, ⇧L; user, 2026-12-27): its thickness follows the height as well — in each sentence the highest it
+     shows 100% (7.5 px, 1.5× the plain line), the lowest it shows 10% (.75 px), the heights between evenly apart (first .5×
+     – 1.5× for each height, then, "더 다이나믹하게", 10% – 100% across the sentence's own); a word only the sentence holds
+     100% (it hangs from the top of the tree). Each word and space gets its band's colours (--tlL · --tlC · --tlR: at its left
+     edge, middle, right edge) and thicknesses (--ta · --tm · --tz, × 7.5 px); style.js draws the band of them. */
   function wordDepth(s, X) {
     return cached(s, 'wd' + (X.std || ''), () => {
       const { R } = stree(s, X), d = s.words.map(() => 0);
@@ -435,7 +436,7 @@ LV_FILE('frontend/insight.js', function (G) {
     const D = wordDepth(s, X).slice();
     gs.slice().sort((x, y) => (y.b - y.a) - (x.b - x.a) || x.h - y.h).forEach(g => { for (let k = g.a; k < g.b; k++) D[k] = g.h; });
     const H = [...new Set(D.filter((h, k) => h && !PUNCT(s.words[k])).concat(gs.map(g => g.h)))].sort((a, b) => a - b), R = new Map(H.map((h, i) => [h, i + 1]));
-    return { D, pl: h => PL(R.get(h) || h), rk: h => R.get(h) || h };
+    return { D, pl: h => PL(R.get(h) || h), rk: h => R.get(h) || h, n: H.length };
   }
   const TLV = ['--tlL', '--tlC', '--tlR', '--ta', '--tm', '--tz'];
   function paintTreeLine(root, doc, X) {
@@ -443,15 +444,15 @@ LV_FILE('frontend/insight.js', function (G) {
     root.querySelectorAll('.w[data-tl]').forEach(e => { TLV.forEach(v => e.style.removeProperty(v)); e.removeAttribute('data-tl'); e.removeAttribute('data-tlh'); e.removeAttribute('data-tw'); });
     if (!doc || !X) return;
     const byId = {}; doc.sentences.forEach(s => byId[s.id] = s);
-    const mid = (a, b) => a === b ? a : `color-mix(in oklab, ${a}, ${b})`, avg = (a, b) => +((a + b) / 2).toFixed(3);
+    const mid = (a, b) => a === b ? a : `color-mix(in oklab, ${a}, ${b})`, avg = (a, b) => +((a + b) / 2).toFixed(4);
     const put = (n, ...v) => v.forEach((x, i) => n.style.setProperty(TLV[i], x));   // colours left · middle · right, then thicknesses
     const F = NodeFilter, pick = n => n.nodeType === 1 ? (n.matches('.w[data-i]') ? F.FILTER_ACCEPT : F.FILTER_SKIP) : (!n.data.trim() && !n.parentElement.closest('.w') ? F.FILTER_ACCEPT : F.FILTER_REJECT);
     root.querySelectorAll('.s[data-sid]').forEach(se => {
       const s = byId[se.dataset.sid]; if (!s) return;
       // where 병렬 is drawn (paintPar runs first and keeps its groups in se.lvPar) every word of a 병렬 — its items and the
       // and · 와 · commas between them — takes the 병렬's height, the colour of its marks and of their lines (user, 2026-12-26)
-      const { D, pl, rk } = lineScale(s, X, se.lvPar || []);
-      const col = k => D[k] ? pl(D[k]) : 'color-mix(in srgb, var(--mute) 40%, #0000)', tf = k => D[k] ? Math.max(.5, 1.5 - .25 * (rk(D[k]) - 1)) : 1.5;
+      const { D, pl, rk, n: N } = lineScale(s, X, se.lvPar || []);
+      const col = k => D[k] ? pl(D[k]) : 'color-mix(in srgb, var(--mute) 40%, #0000)', tf = k => D[k] && N > 1 ? +(1 - .9 * (rk(D[k]) - 1) / (N - 1)).toFixed(4) : 1;
       // the words in their order and the spaces between them (never the text inside a word)
       const seq = [], tw = document.createTreeWalker(se, F.SHOW_ELEMENT | F.SHOW_TEXT, { acceptNode: pick });
       for (let n; (n = tw.nextNode());) seq.push(n);

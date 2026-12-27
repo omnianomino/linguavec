@@ -1288,8 +1288,8 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .tl-on.g-word .s .tlsp,.tl-on.g-morph .s .tlsp{vertical-align:top;line-height:1.35;padding-top:max(0px,calc(5px - .209em));background:var(--tl) 0 max(0px,calc(.209em - 5px))/100% 5px no-repeat}
 .tl-on.g-word .s .pi span.w[data-tl],.tl-on.g-morph .s .pi span.w[data-tl]{background-image:linear-gradient(var(--pld),var(--pld)),var(--tl)!important;background-size:100% 1px,100% 5px!important;background-position:0 calc(max(5px,.168em) - 1px),0 max(0px,calc(.168em - 5px))!important}
 /* 물결 (트리 선 › 물결, ⇧L; user, 2026-12-27): the line's thickness follows the height too (insight.js paintTreeLine: --ta ·
-   --tm · --tz, its thickness at a word's left edge, middle and right edge in 5 px) — up to 7.5 px at the top of the tree,
-   down to 2.5 px. Its lower edge stays where it is; only its top rises and falls. A word holds its own thickness in its
+   --tm · --tz, its thickness at a word's left edge, middle and right edge in 7.5 px) — 7.5 px at the top of the sentence's
+   tree, down to .75 px at its lowest. Its lower edge stays where it is; only its top rises and falls. A word holds its own thickness in its
    middle and goes over to the one beside it in an S curve out to its edge (smoothstep), where the space between the two
    (flat) takes their mean, so the line runs on like a wave. Where the thickness changes over a word, that half of its band
    is six strips side by side, each as tall as the curve over it and in the colours of the line there; drawn as
@@ -1321,11 +1321,11 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
      right, as tall as the S curve at its middle, in the colours of the line there. (Notes here as in the style sheet, so
      the kept copy leaves them out: gas/web.js lean.) */
   const r4 = x => String(+x.toFixed(4)), mix = (p, q, f) => f < 1e-6 ? 'var(' + p + ')' : f > 1 - 1e-6 ? 'var(' + q + ')' : 'color-mix(in oklab,var(' + p + '),var(' + q + ') ' + r4(f * 100) + '%)';
-  const T5 = '100% calc(var(--tm) * 5px)', P5 = '0 calc(var(--tyb) - var(--tm) * 5px)', SL = [];   /* SL: [height, image, size, position] a strip */
+  const T5 = '100% calc(var(--tm) * 7.5px)', P5 = '0 calc(var(--tyb) - var(--tm) * 7.5px)', SL = [];   /* SL: [height, image, size, position] a strip */
   for (let i = 0; i < 12; i++) {
     const R = i > 5, j = i % 6, u = (j + .5) / 6, s = u * u * (3 - 2 * u), x0 = r4(i * 100 / 12) + '%', x1 = r4((i + 1) * 100 / 12) + '%';
-    const p = R ? '--tlC' : '--tlL', q = R ? '--tlR' : '--tlC', a = R ? '--tm' : '--ta', b = R ? '--tz' : '--tm', k = r4(5 * (1 - s));
-    SL.push(['--h' + i + ':calc((var(' + a + ') * ' + k + ' + var(' + b + ') * ' + r4(5 - k) + ') * 1px)',
+    const p = R ? '--tlC' : '--tlL', q = R ? '--tlR' : '--tlC', a = R ? '--tm' : '--ta', b = R ? '--tz' : '--tm', k = r4(7.5 * (1 - s));
+    SL.push(['--h' + i + ':calc((var(' + a + ') * ' + k + ' + var(' + b + ') * ' + r4(7.5 - k) + ') * 1px)',
       'linear-gradient(90deg,#0000 ' + x0 + ',' + mix(p, q, j / 6) + ' ' + x0 + ',' + mix(p, q, (j + 1) / 6) + ' ' + x1 + ',#0000 ' + x1 + ')',
       '100% var(--h' + i + ')', '0 calc(var(--tyb) - var(--h' + i + '))']);
   }
