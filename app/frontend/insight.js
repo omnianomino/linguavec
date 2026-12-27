@@ -413,7 +413,8 @@ LV_FILE('frontend/insight.js', function (G) {
      sentence itself holds, grey).
      Where the height changes from one word to the next the colour passes over in a gradient, from the middle of the one
      word over the space to the middle of the next (user, 2026-12-26). The spaces carry the line too (.tlsp), so it runs
-     unbroken through a sentence; a punctuation mark takes the colour between its neighbours. A line, not a highlight:
+     unbroken through a sentence; a punctuation mark takes the colour between its neighbours, and the marks after the
+     sentence's last word (its full stop, ? or !, a closing quote) carry none (user, 2026-12-27). A line, not a highlight:
      the colours of the 보기 underneath stay as they are (style.js draws it as a background just over the letters).
      물결 (트리 선 › 물결, ⇧L; user, 2026-12-27): its thickness follows the height as well — in each sentence the highest it
      shows 100% (7.5 px, 1.5× the plain line), the lowest it shows 10% (.75 px), the heights between evenly apart (first .5×
@@ -469,8 +470,10 @@ LV_FILE('frontend/insight.js', function (G) {
           return;
         }
         if (a == null && b == null) return;
-        // a space before the first word or after the last carries no line; a mark there takes its word's colour and thickness
-        if (a == null || b == null) { if (n.nodeType === 1) { const e = a != null ? a : b, c = col(e), t = tf(e); n.dataset.tl = ''; put(n, c, c, c, t, t, t); } return; }
+        // a space before the first word or after the last carries no line, nor a mark after the last word (the full stop:
+        // user, 2026-12-27); a mark before the first takes its word's colour and thickness
+        if (b == null) return;
+        if (a == null) { if (n.nodeType === 1) { const c = col(b), t = tf(b); n.dataset.tl = ''; put(n, c, c, c, t, t, t); } return; }
         const c = mid(col(a), col(b)), t = avg(tf(a), tf(b));
         let g = n; if (n.nodeType === 1) n.dataset.tl = ''; else { g = document.createElement('span'); g.className = 'tlsp'; n.before(g); g.append(n); }
         put(g, c, c, c, t, t, t);
