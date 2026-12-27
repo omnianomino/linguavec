@@ -299,11 +299,12 @@ LV_FILE('frontend/insight.js', function (G) {
   /* ---------- 병렬: every 절 · 성분 · 구 joined as equals ----------
      성분 · 구: words and phrases joined inside one 성분 ("사과와 배를", "read, annotate, and summarize"); 절: clauses joined
      as equals. On the page each item gets its number in a filled circle coloured by the height of its 병렬 in the 구문 트리
-     (PL: 1 right under the sentence, red, down to 5 and lower, violet), so groups nested in one another never share a colour;
+     (PL: the highest the sentence shows red, the next orange, down to the fifth and lower, violet — lineScale), so groups
+     nested in one another never share a colour;
      tint names what an item is ({ name, on }). No highlight, no frame — the colours of the 보기 underneath stay as they are. */
   function parallels(s, level) { return level === 'all' ? coord(s) : coord(s).filter(g => (level === 'clause') === (g.kind === 'clause')); }
   const parWant = g => g.kind === 'NP' || g.kind === 'ADJP' ? 'n' : 'v';
-  const PL = d => `var(--pl${Math.max(1, Math.min(5, d || 1))})`;
+  const PL = d => `var(--pl${Math.max(1, Math.min(5, d || 1))})`, PL0 = PL;
   // the shape of a 병렬's numbers tells its kind: ● 절 · ■ 명사(구) · ◆ 서술어, hollow for the 구 that modify — □ 형용사(구) ·
   // ◇ 부사(구) · ○ 전치사구 (style.js draws them on the page from data-k; treeSVG draws the same in the tree)
   const PSH = { clause: 'o', NP: 's', VP: 'd', ADJP: 's', ADVP: 'd', PP: 'o' }, HOLLOW = k => /^(ADJP|ADVP|PP)$/.test(k);
@@ -356,10 +357,13 @@ LV_FILE('frontend/insight.js', function (G) {
     root.querySelectorAll('.s[data-sid]').forEach(se => {
       const s = byId[se.dataset.sid]; if (!s) return;
       const gs = parallels(s, level), D = gs.length && X ? parDepth(s, X) : null;
-      gs.forEach(g => {
-        const cs = g.items.map(([a, b]) => tint && tint(s, spanHead(s, a, b, parWant(g)), g)), d = D && D.get(g);
-        if (tint && !cs.some(c => c && c.on)) return;   // every category of this group is switched off in the 보기 menu
-        (se.lvPar = se.lvPar || []).push({ a: g.items[0][0], b: g.items[g.items.length - 1][1], h: d || 1 });   // for paintTreeLine
+      // the groups drawn (a group every category of which is switched off in the 보기 menu is left out), first all of them:
+      // their colours go by every height the sentence shows (lineScale)
+      const on = gs.map(g => ({ g, cs: g.items.map(([a, b]) => tint && tint(s, spanHead(s, a, b, parWant(g)), g)), d: D && D.get(g) || 1 })).filter(o => !tint || o.cs.some(c => c && c.on));
+      if (!on.length) return;
+      se.lvPar = on.map(({ g, d }) => ({ a: g.items[0][0], b: g.items[g.items.length - 1][1], h: d }));   // for paintTreeLine
+      const PL = X ? lineScale(s, X, se.lvPar).pl : PL0;
+      on.forEach(({ g, cs, d }) => {
         g.items.forEach(([a, b], i) => {
           let k = a, z = b - 1; while (k < b && PUNCT(s.words[k])) k++; while (z > k && PUNCT(s.words[z])) z--;
           const e = se.querySelector(`.w[data-i="${k}"]`), f = se.querySelector(`.w[data-i="${z}"]`) || e; if (!e) return;
@@ -404,8 +408,9 @@ LV_FILE('frontend/insight.js', function (G) {
   }
 
   /* ---------- 구문 트리 선 (보기, L): the height in the 구문 트리 as one 5 px line over each sentence ----------
-     Over each word, in the 병렬 lines' track (style.js), a band in the colour of the height of the smallest node of the tree that holds it — under a 병렬 drawn on the page, that 병렬's own (PL, as the 병렬
-     marks: 1 right under the sentence, red, down to 5 and lower, violet; a word only the sentence itself holds, grey).
+     Over each word, in the 병렬 lines' track (style.js), a band in the colour of the height of the smallest node of the tree that holds it — under a 병렬 drawn on the page, that 병렬's own (lineScale, as the 병렬
+     marks: the highest the sentence shows red, the next orange, down to the fifth and lower, violet; a word only the
+     sentence itself holds, grey).
      Where the height changes from one word to the next the colour passes over in a gradient, from the middle of the one
      word over the space to the middle of the next (user, 2026-12-26). The spaces carry the line too (.tlsp), so it runs
      unbroken through a sentence; a punctuation mark takes the colour between its neighbours. A line, not a highlight:
@@ -418,6 +423,16 @@ LV_FILE('frontend/insight.js', function (G) {
       return d;
     });
   }
+  // the colours of one sentence's heights (user, 2026-12-27: filled from the top): the heights its line and its 병렬 marks
+  // show (gs: the 병렬 drawn, { a, b, h }) take the colours from the top in turn, so a height nothing stands at leaves no
+  // colour out — {2, 3, 4} is red · orange · green, not orange · green · blue. D: each word's height on the line, under a
+  // 병렬 drawn that 병렬's own (where one stands in another, the inner one's), so the two in one track never disagree
+  function lineScale(s, X, gs) {
+    const D = wordDepth(s, X).slice();
+    gs.slice().sort((x, y) => (y.b - y.a) - (x.b - x.a) || x.h - y.h).forEach(g => { for (let k = g.a; k < g.b; k++) D[k] = g.h; });
+    const H = [...new Set(D.filter((h, k) => h && !PUNCT(s.words[k])).concat(gs.map(g => g.h)))].sort((a, b) => a - b), R = new Map(H.map((h, i) => [h, i + 1]));
+    return { D, pl: h => PL(R.get(h) || h) };
+  }
   function paintTreeLine(root, doc, X) {
     root.querySelectorAll('.tlsp').forEach(g => g.replaceWith(...g.childNodes));
     root.querySelectorAll('.w[data-tl]').forEach(e => { e.style.removeProperty('--tl'); e.removeAttribute('data-tl'); e.removeAttribute('data-tlh'); });
@@ -428,11 +443,9 @@ LV_FILE('frontend/insight.js', function (G) {
     root.querySelectorAll('.s[data-sid]').forEach(se => {
       const s = byId[se.dataset.sid]; if (!s) return;
       // where 병렬 is drawn (paintPar runs first and keeps its groups in se.lvPar) every word of a 병렬 — its items and the
-      // and · 와 · commas between them — takes the 병렬's height, the colour of its marks and of their lines, so the two in
-      // one track never disagree (user, 2026-12-26); where one 병렬 stands in another, the inner one's
-      const D = wordDepth(s, X).slice();
-      (se.lvPar || []).slice().sort((x, y) => (y.b - y.a) - (x.b - x.a) || x.h - y.h).forEach(g => { for (let k = g.a; k < g.b; k++) D[k] = g.h; });
-      const col = k => D[k] ? PL(D[k]) : 'color-mix(in srgb, var(--mute) 40%, #0000)';
+      // and · 와 · commas between them — takes the 병렬's height, the colour of its marks and of their lines (user, 2026-12-26)
+      const { D, pl } = lineScale(s, X, se.lvPar || []);
+      const col = k => D[k] ? pl(D[k]) : 'color-mix(in srgb, var(--mute) 40%, #0000)';
       // the words in their order and the spaces between them (never the text inside a word)
       const seq = [], tw = document.createTreeWalker(se, F.SHOW_ELEMENT | F.SHOW_TEXT, { acceptNode: pick });
       for (let n; (n = tw.nextNode());) seq.push(n);
@@ -553,7 +566,9 @@ LV_FILE('frontend/insight.js', function (G) {
     const W = s.words, ko = isKo(s), N = [], num = {}, nx = k => { while (k < W.length && PUNCT(W[k])) k++; return k; };
     const add = (o, a, b) => { [a, b] = trimP(s, a, b); if (b > a) N.push(Object.assign(o, { a, b, kids: [] })); };
     const [ra, rb] = trimP(s, 0, W.length), R = { k: 'root', a: ra, b: rb, kids: [] };
-    const us = clauseSpans(s).map(u => { const [a, b] = trimP(s, u.from, u.to); return { type: u.type, a, b }; });
+    // a clause's own words, without the and · but before it: that word joins the clauses (it hangs from their 병렬), so
+    // the second of two clauses joined as equals stands as high as the first (user, 2026-12-27: heights checked)
+    const us = clauseSpans(s).map(u => { let [a, b] = trimP(s, u.from, u.to); while (b - a > 1 && /^(CCONJ|접속사)$/.test(W[a].pos)) [a, b] = trimP(s, a + 1, b); return { type: u.type, a, b }; });
     let cs = chunks(s).filter(c => c.role).map(c => ({ role: c.role, h: spanHead(s, c.from, c.to, c.role === 'predicate' ? 'v' : 'n'), a: c.from, b: c.to }));
     const gs = coord(s);
     // one 성분 that a list runs across: "from Europe | and Asia"
@@ -574,7 +589,8 @@ LV_FILE('frontend/insight.js', function (G) {
       }
       if (x.a === p.a && x.b === p.b) {
         if (x.k === 'it') { p.num = x; return; }
-        if (x.k === 'ph' || x.k === p.k || (x.k === 'cl' && p.k === 'root')) { if (x.k === 'ph' && p.k === 'ch') p.sub = p.sub || x; if (p.k === 'root') p.cl = x; return; }
+        // (a 절 of the same words as a 병렬 is one node with it, named for both: no level of the same words twice)
+        if (x.k === 'ph' || x.k === p.k || (x.k === 'cl' && (p.k === 'root' || p.k === 'par'))) { if (x.k === 'ph' && p.k === 'ch') p.sub = p.sub || x; if (x.k === 'cl' && p.k !== 'cl') p.cl = x; return; }
       }
       if (x.k === 'it' && x.b - x.a === 1) { num[x.a] = x; return; }
       p.kids.push(x);
@@ -592,11 +608,13 @@ LV_FILE('frontend/insight.js', function (G) {
     // a mark's width + 4 px gap
     const LF = `15px ${X.font || 'serif'}`, NF = '600 12px system-ui,sans-serif', G = 10, RH = 42, BH = 22, PD = 6, BW = o => o ? 18 + 4.8 * String(o.no).length + (PSH[o.g.kind] === 'd' ? 3 : 0) : 0;
     // 병렬 and its items take the colour of the group's height; an item's number shows on it, or on the node of the same words
-    const DP = parDepth(s, X), pc = n => PL(DP.get(n.g)), own = n => n.k === 'it' ? n : n.num;
+    // (in the colours the text gives them: every 병렬 of the sentence drawn, lineScale)
+    const DP = parDepth(s, X), dg = g => DP.get(g) || 1, hc = lineScale(s, X, coord(s).map(g => ({ a: g.items[0][0], b: g.items[g.items.length - 1][1], h: dg(g) }))).pl;
+    const pc = n => hc(dg(n.g)), own = n => n.k === 'it' ? n : n.num;
     const col = n => ({ root: 'var(--ink)', cl: 'var(--x-clause)', ph: 'var(--x-phrase)', w: 'var(--mute)', roof: 'var(--mute)' })[n.k] || (n.k === 'ch' ? n.c.fg : pc(n));
     // the sentence's pattern, from the 성분 right under it: S-O-V
     const LET = { subject: 'S', object: 'O', predicate: 'V', complement: 'C', adverbial: 'A' }, P0 = R.kids.filter(n => n.k === 'ch').sort((x, y) => x.a - y.a).map(n => LET[n.role]).filter((l, i, a) => l && l !== a[i - 1]), pat = P0.length < 5 ? P0.join('-') : '';
-    const name = n => n.k === 'root' ? '문장' + (pat ? ' ' + pat : '') : n.k === 'ch' ? n.c.n + (n.sub ? ' · ' + n.sub.c.n : '') : n.k === 'par' ? '‖ ' + (KIND[n.g.kind] || n.g.kind) + ' 병렬' : n.k === 'it' ? KIND[n.g.kind] || '' : n.c ? n.c.n : n.t;
+    const name = n => n.k === 'root' ? '문장' + (pat ? ' ' + pat : '') : n.k === 'ch' ? n.c.n + (n.sub ? ' · ' + n.sub.c.n : '') : n.k === 'par' ? '‖ ' + (KIND[n.g.kind] || n.g.kind) + ' 병렬' + (n.cl ? ' · ' + n.cl.c.n : '') : n.k === 'it' ? KIND[n.g.kind] || '' : n.c ? n.c.n : n.t;
     let L = 0;
     const prep = (n, d) => {
       n.d = d; n.v = [];
@@ -1057,8 +1075,11 @@ LV_FILE('frontend/insight.js', function (G) {
     let body = '';
     if (mode === 'coord') {
       const lv = X.parLevel || 'role', gs = parallels(s, lv), DP = gs.length && X.tree ? parDepth(s, X.tree) : null;
-      body = gs.length ? gs.map(g => {
-        const cols = g.items.map(([a, b]) => X.parTint ? X.parTint(s, spanHead(s, a, b, parWant(g)), g) : tint && tint(spanHead(s, a, b, parWant(g))));
+      const C = gs.map(g => g.items.map(([a, b]) => X.parTint ? X.parTint(s, spanHead(s, a, b, parWant(g)), g) : tint && tint(spanHead(s, a, b, parWant(g)))));
+      // the colours of the text's marks: by the heights of the groups it draws (lineScale)
+      const PL = DP ? lineScale(s, X.tree, gs.filter((g, j) => !X.parTint || C[j].some(c => c && c.on)).map(g => ({ a: g.items[0][0], b: g.items[g.items.length - 1][1], h: DP.get(g) || 1 }))).pl : PL0;
+      body = gs.length ? gs.map((g, j) => {
+        const cols = C[j];
         const names = [...new Set(cols.filter(Boolean).map(c => c.name))], d = DP && DP.get(g);
         // the card and its numbers in the colour of the group's height (as in the text); each item on its own 성분 colour
         return `<div class="cg${d ? ' pl' : ''}" data-g="${g.n % 6}"${d ? ` style="--sgc:${PL(d)}"` : cols[0] ? ` style="${tintStyle(cols[0], '--sgc', '--sgb')}"` : ''}><div class="cg-h"><b>${KIND[g.kind] || g.kind} 병렬</b>${d ? `<span class="tag" style="background:${PL(d)};color:var(--plt)">높이 ${d}</span>` : ''}${cols[0] ? names.map(n => tintTag(cols.find(c => c && c.name === n))).join('') : g.role ? `<span class="tag" style="background:var(--r-${g.role})">${ROLE[g.role]}</span>` : ''}<small>${g.items.length}개${g.corr ? ' · 상관 접속 ' + esc(g.corr) : ''}</small></div><div class="cg-i">${g.items.map(([a, b], i) => `<span${cols[i] ? ` style="${d ? '--sgb:' + cols[i].bg : tintStyle(cols[i], '--sgc', '--sgb')}"` : ''}><i>${AB(g.kind)}${i + 1}</i>${esc(join(s, a, b))}</span>`).join(`<em>${esc(g.conj.map(k => s.words[k] && s.words[k].t).filter(t => t && t !== ',').slice(0, 1)[0] || ',')}</em>`)}</div></div>`;
