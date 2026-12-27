@@ -908,6 +908,7 @@ select,input[type=text],textarea{border-radius:10px}
 .pop .pl{display:flex;flex-direction:column;gap:1px}
 .pop .pr{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:2px 8px;width:100%;text-align:left;border:0;background:none;color:inherit;padding:7px 10px 7px 8px;border-radius:8px;cursor:pointer;font:inherit;transition:background .12s}
 .pop .pr.sw{grid-template-columns:1fr auto auto;padding-left:12px}
+.pop .pr.sw.sub{padding-left:30px}.pop .pr.sw.sub .pr-t b::before{content:"↳ ";color:var(--mute);font-weight:400}   /* a way of the switch above it (트리 선 › 물결) */
 .pop .pr:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .pop .pr:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .pop .pr:disabled{opacity:.42;cursor:default}
@@ -1280,11 +1281,20 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
    형태소 a word's box reaches up by a negative margin (its place stays), the spaces raised to the words' first line. */
 @property --tlf{syntax:'<length>';inherits:true;initial-value:0px}
 .tl-on .s{--tlf:1em}
+.tl-on .s .w[data-tl],.tl-on .s .tlsp{--tl:linear-gradient(90deg,var(--tlL),var(--tlC) 50%,var(--tlR))}
 .tl-on:not(.g-word):not(.g-morph) .s .w[data-tl],.tl-on:not(.g-word):not(.g-morph) .s .tlsp{--tlb:calc(1.137em - .969 * var(--tlf));padding-top:max(0px,calc(5px - var(--tlb)));background-image:var(--tl),linear-gradient(#0000,#0000)!important;background-size:100% 5px,auto!important;background-position:0 max(0px,calc(var(--tlb) - 5px)),0 0!important;background-repeat:no-repeat!important;background-clip:padding-box,content-box!important}
 .tl-on .s .tlsp{margin:0 -1px;padding-left:1px;padding-right:1px}   /* a space's band reaches 1 px over each word beside it (no seam where they meet; the space keeps its width) */
 .tl-on.g-word .s span.w[data-tl],.tl-on.g-morph .s span.w[data-tl]{margin-top:min(0px,calc(.168em - 5px));padding-top:max(0px,calc(5px - .168em));background-image:var(--tl)!important;background-size:100% 5px!important;background-repeat:no-repeat!important;background-position:0 max(0px,calc(.168em - 5px))!important}
 .tl-on.g-word .s .tlsp,.tl-on.g-morph .s .tlsp{vertical-align:top;line-height:1.35;padding-top:max(0px,calc(5px - .209em));background:var(--tl) 0 max(0px,calc(.209em - 5px))/100% 5px no-repeat}
 .tl-on.g-word .s .pi span.w[data-tl],.tl-on.g-morph .s .pi span.w[data-tl]{background-image:linear-gradient(var(--pld),var(--pld)),var(--tl)!important;background-size:100% 1px,100% 5px!important;background-position:0 calc(max(5px,.168em) - 1px),0 max(0px,calc(.168em - 5px))!important}
+/* 물결 (트리 선 › 물결, ⇧L; user, 2026-12-27): the line's thickness follows the height too (insight.js paintTreeLine: --ta ·
+   --tm · --tz, its thickness at a word's left edge, middle and right edge in 5 px) — up to 7.5 px at the top of the tree,
+   down to 2.5 px. Its lower edge stays where it is; only its top rises and falls. A word holds its own thickness in its
+   middle and goes over to the one beside it in an S curve out to its edge (smoothstep), where the space between the two
+   (flat) takes their mean, so the line runs on like a wave. Where the thickness changes over a word, that half of its band
+   is six strips side by side, each as tall as the curve over it and in the colours of the line there; drawn as
+   backgrounds, it keeps to a word broken over two lines as the plain line does and never touches the letters (a clip-path
+   would cut a broken word's second line away). The rules are written by the script below this stylesheet. */
 .g-word .pi .w,.g-morph .pi .w{background-image:linear-gradient(var(--pld),var(--pld))!important;background-size:100% 1px!important;background-repeat:no-repeat!important;background-position:0 calc(.168em - 1px)!important}
 /* a 병렬 item's mark (절1 · 명2 …) sits just over the letters of the item's first word (≈1.5 px above a Hangul top), its left edge on the word's, and its item's thin line (.pi, an underline raised to the mark's lower edge) comes out of its lower right corner (user, 2026-12-26); the text keeps its spacing.
    The shape is the kind of 병렬 — pill 절 · 전치사구, square 명사 · 형용사, pointed 서술어 · 부사; hollow for the 구 that modify
@@ -1305,6 +1315,33 @@ body.full.fit-wide .paper,body.full.fit-wide .inkdock{max-width:none}
 .psk{--plt:var(--paper);display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 0;font:500 11px var(--ui);color:var(--mute);vertical-align:middle}
 .psk .pn[data-n]{position:relative;left:auto;bottom:auto;--pnc:var(--mute);font-size:9px;vertical-align:0;margin:0 3px 0 7px}
 `;
-  const st = document.createElement('style'); st.id = 'lvStyle'; st.textContent = css;
+  /* 물결 (see its note above). A band as thick all along (most words, and every space) is one layer; where the thickness
+     changes over a word (data-tw: l its left half, r its right, lr both, insight.js) that half is six strips side by side —
+     strip i covers [i/12, (i+1)/12] of the word, going from --ta to --tm in the left half and from --tm to --tz in the
+     right, as tall as the S curve at its middle, in the colours of the line there. (Notes here as in the style sheet, so
+     the kept copy leaves them out: gas/web.js lean.) */
+  const r4 = x => String(+x.toFixed(4)), mix = (p, q, f) => f < 1e-6 ? 'var(' + p + ')' : f > 1 - 1e-6 ? 'var(' + q + ')' : 'color-mix(in oklab,var(' + p + '),var(' + q + ') ' + r4(f * 100) + '%)';
+  const T5 = '100% calc(var(--tm) * 5px)', P5 = '0 calc(var(--tyb) - var(--tm) * 5px)', SL = [];   /* SL: [height, image, size, position] a strip */
+  for (let i = 0; i < 12; i++) {
+    const R = i > 5, j = i % 6, u = (j + .5) / 6, s = u * u * (3 - 2 * u), x0 = r4(i * 100 / 12) + '%', x1 = r4((i + 1) * 100 / 12) + '%';
+    const p = R ? '--tlC' : '--tlL', q = R ? '--tlR' : '--tlC', a = R ? '--tm' : '--ta', b = R ? '--tz' : '--tm', k = r4(5 * (1 - s));
+    SL.push(['--h' + i + ':calc((var(' + a + ') * ' + k + ' + var(' + b + ') * ' + r4(5 - k) + ') * 1px)',
+      'linear-gradient(90deg,#0000 ' + x0 + ',' + mix(p, q, j / 6) + ' ' + x0 + ',' + mix(p, q, (j + 1) / 6) + ' ' + x1 + ',#0000 ' + x1 + ')',
+      '100% var(--h' + i + ')', '0 calc(var(--tyb) - var(--h' + i + '))']);
+  }
+  const half = (L, R) => ['', 'linear-gradient(90deg,' + L + ',' + R + ')', T5, P5];   /* the half that keeps its thickness */
+  const V = { l: SL.slice(0, 6).concat([half('#0000 50%,var(--tlC) 50%', 'var(--tlR)')]), r: [half('var(--tlL)', 'var(--tlC) 50%,#0000 50%')].concat(SL.slice(6)), lr: SL };
+  const P = '.tw-on:not(.g-word):not(.g-morph) .s ', Q = s => '.tw-on.g-word .s ' + s + ',.tw-on.g-morph .s ' + s, col = (L, n) => L.map(x => x[n]).join(',');
+  let wave = '\n' + P + '.w[data-tl],' + P + '.tlsp{--tyb:max(7.5px,var(--tlb));padding-top:max(0px,calc(7.5px - var(--tlb)));background-size:' + T5 + ',auto!important;background-position:' + P5 + ',0 0!important}'   /* --tyb: the band's lower edge from the top of the box */
+    + Q('span.w[data-tl]') + '{--tyb:max(7.5px,.168em);margin-top:min(0px,calc(.168em - 7.5px));padding-top:max(0px,calc(7.5px - .168em));background-size:' + T5 + '!important;background-position:' + P5 + '!important}'
+    + Q('.pi span.w[data-tl]') + '{background-size:100% 1px,' + T5 + '!important;background-position:0 calc(var(--tyb) - 1px),' + P5 + '!important}'
+    + Q('.tlsp') + '{--tyb:max(7.5px,.209em);padding-top:max(0px,calc(7.5px - .209em));background-size:' + T5 + ';background-position:' + P5 + '}';
+  for (const t in V) {
+    const L = V[t], w = '.w[data-tw=' + t + ']', h = L.map(x => x[0]).filter(Boolean).join(';') + ';';
+    wave += P + w + '{' + h + 'background-image:' + col(L, 1) + ',linear-gradient(#0000,#0000)!important;background-size:' + col(L, 2) + ',auto!important;background-position:' + col(L, 3) + ',0 0!important;background-clip:' + 'padding-box,'.repeat(L.length) + 'content-box!important}'
+      + Q('span' + w) + '{' + h + 'background-image:' + col(L, 1) + '!important;background-size:' + col(L, 2) + '!important;background-position:' + col(L, 3) + '!important}'
+      + Q('.pi span' + w) + '{background-image:linear-gradient(var(--pld),var(--pld)),' + col(L, 1) + '!important;background-size:100% 1px,' + col(L, 2) + '!important;background-position:0 calc(var(--tyb) - 1px),' + col(L, 3) + '!important}';
+  }
+  const st = document.createElement('style'); st.id = 'lvStyle'; st.textContent = css + wave;
   (document.head || document.documentElement).appendChild(st);
 });

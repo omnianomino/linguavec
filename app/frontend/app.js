@@ -168,6 +168,7 @@ LV_FILE('frontend/app.js', function () {
     syn: 'off',
     par: false,   // 병렬 구조, a part of 문장성분: numbers every 절 · 성분 · 구 joined as equals, coloured by height in the 구문 트리; not kept between visits
     tl: false,    // 구문 트리 선 (L), under any 보기: a 5 px line over each sentence, in the 병렬 lines' track, in the colour of each word's height in the 구문 트리; not kept between visits
+    tw: store.get('tw', false),   // 트리 선 › 물결 (⇧L): the line's thickness follows the height too (1.5× at the top down to .5×); kept, as a way of drawing the line
     stree: false,   // 구문 트리 under the chosen sentence (분석 › 문장, D); off at every start, like 겹쳐 보기
     synCard: store.get('syn', 'coord'),   // the pane's syntax card: the one last chosen ('coord' = 병렬)
     trMode: store.get('trMode', ''),   // 'basic' | 'open' (web edition) | 'ai' | '' (not chosen: AI when one is connected, otherwise basic)
@@ -479,6 +480,7 @@ LV_FILE('frontend/app.js', function () {
     if (synActive()) b.classList.add('syn-' + S.syn);
     b.classList.toggle('par-on', parActive());
     b.classList.toggle('tl-on', tlActive());
+    b.classList.toggle('tw-on', tlActive() && S.tw);
     paintSyntax();
     $('#reader').classList.toggle('focus', S.focus);
     document.documentElement.style.setProperty('--fs', S.fs + 'px');
@@ -502,7 +504,7 @@ LV_FILE('frontend/app.js', function () {
     const view = catList() ? `<b class="tv">${dots}${COLOR_KO[S.color]}</b>` : '';
     let c = view ? view + `<i class="tv std" title="${STD_KO[std()]} 문법 기준">${STD_KO[std()]}</i>` : '<span class="tv mute">없음</span>';
     if (parActive()) c += `<i class="tv acc" title="문장성분 — 병렬 구조">병렬</i>`;
-    if (tlActive()) c += `<i class="tv acc" title="구문 트리 선 — 낱말 위 선의 색이 구문 트리에서의 높이">트리 선</i>`;
+    if (tlActive()) c += `<i class="tv acc" title="구문 트리 선 — 낱말 위 선의 색${S.tw ? '과 두께' : ''}가 구문 트리에서의 높이">${S.tw ? '트리 선 · 물결' : '트리 선'}</i>`;
     $('#vColor').innerHTML = c;
     const r = [S.paged && '페이지', S.focus && '집중', S.showTr && '번역 병기', S.fs !== 19 && `글자 ${S.fs}`].filter(Boolean);
     $('#vRead').innerHTML = r.length ? r.map(x => `<b class="tv">${x}</b>`).join('') : '<span class="tv mute">기본</span>';
@@ -531,7 +533,7 @@ LV_FILE('frontend/app.js', function () {
       const st = o[c.k], m = [f.hl && '하이라이트', f.fg && st.fg !== 'none' && '글자색', f.size && st.size !== 100 && st.size + '%', f.font && st.font && FONTS[st.font] && FONTS[st.font].n, ...(f.em ? EMS.filter(e => st[e.k]).map(e => e.n) : [])].filter(Boolean);
       return c.n + (m.length ? ' ' + m.join('·') : '');
     });
-    return `${COLOR_KO[p.color]} — ${l.length > 4 ? l.slice(0, 3).join(', ') + ` 외 ${l.length - 3}` : l.join(', ') || '범주 없음'}${p.par ? ' · 병렬' : ''}${p.tl ? ' · 트리 선' : ''}`;
+    return `${COLOR_KO[p.color]} — ${l.length > 4 ? l.slice(0, 3).join(', ') + ` 외 ${l.length - 3}` : l.join(', ') || '범주 없음'}${p.par ? ' · 병렬' : ''}${p.tl ? ' · 트리 선' + (p.tw ? ' 물결' : '') : ''}`;
   }
   function preMark() {
     $$('[data-preset]').forEach(b => {
@@ -541,23 +543,23 @@ LV_FILE('frontend/app.js', function () {
       b.setAttribute('aria-label', b.title.replace('\n', ' — '));
     });
   }
-  const preSnap = () => ({ color: S.color, fx: Object.assign({}, S.fx), cats: JSON.parse(JSON.stringify(S.cats)), par: S.par, tl: S.tl });
+  const preSnap = () => ({ color: S.color, fx: Object.assign({}, S.fx), cats: JSON.parse(JSON.stringify(S.cats)), par: S.par, tl: S.tl, tw: S.tw });
   function preApply(n) {
     const p = preGet(n);
     if (!p) return preSave(n);   // ★ while empty: the first tap stores what is on screen
     if (preOn(n)) {   // again: back to the 보기 before it (or 보기 없음)
       const q = PRE.prev; PRE.prev = null;
-      if (q) { S.cats = q.cats; S.fx = q.fx; S.par = q.par; S.tl = q.tl; store.set('cats', S.cats); store.set('fx', S.fx); buildCatStyle(); setColor(q.color); } else setColor('none');
+      if (q) { S.cats = q.cats; S.fx = q.fx; S.par = q.par; S.tl = q.tl; S.tw = !!q.tw; store.set('tw', S.tw); store.set('cats', S.cats); store.set('fx', S.fx); buildCatStyle(); setColor(q.color); } else setColor('none');
       return toast(`프리셋 ${preName(n)} 끔 — 앞의 보기(${COLOR_KO[S.color]})로 돌아왔습니다`);
     }
     PRE.prev = preSnap();
-    S.cats[p.color] = preCats(p); S.fx = Object.assign({}, p.fx); if ('par' in p) S.par = !!p.par; if ('tl' in p) S.tl = !!p.tl;
+    S.cats[p.color] = preCats(p); S.fx = Object.assign({}, p.fx); if ('par' in p) S.par = !!p.par; if ('tl' in p) S.tl = !!p.tl; if ('tw' in p) { S.tw = !!p.tw; store.set('tw', S.tw); }
     store.set('cats', S.cats); store.set('fx', S.fx); buildCatStyle(); setColor(p.color);
     toast(`프리셋 ${preName(n)} — ${preDesc(n)}`);
   }
   function preSave(n) {
     if (!catList()) return toast('먼저 보기에서 품사나 문장성분을 고르세요 — 그 보기와 표시가 프리셋에 담깁니다.');
-    const o = preOwn(); o[n] = { color: S.color, fx: Object.assign({}, S.fx), cats: JSON.parse(JSON.stringify(S.cats[S.color] || {})), par: S.par, tl: S.tl, own: 1 };
+    const o = preOwn(); o[n] = { color: S.color, fx: Object.assign({}, S.fx), cats: JSON.parse(JSON.stringify(S.cats[S.color] || {})), par: S.par, tl: S.tl, tw: S.tw, own: 1 };
     store.set('presets', o); PRE.prev = null; renderBar(); renderPop();
     toast(`지금 보기를 프리셋 ${preName(n)}에 담았습니다 — ${preDesc(n)}`);
   }
@@ -657,6 +659,8 @@ LV_FILE('frontend/app.js', function () {
   }
   // 구문 트리 선 (L): one 5 px line over each sentence (in the 병렬 lines' track), each word in the colour of its height in the 구문 트리 (LVInsight.paintTreeLine)
   function setTl(on) { S.tl = !!on; applyView(); }
+  // 물결 (⇧L), a way of drawing the 트리 선: its thickness follows the height too (insight.js · style.js); switched on, it puts the line on
+  function setTw(on) { S.tw = !!on; store.set('tw', S.tw); if (S.tw) S.tl = true; applyView(); }
   /* 구문 트리 (분석 › 문장, D): the chosen sentence's 절 · 성분 · 구 · 병렬 as one tree, unfolded under its paragraph
      with the words in their order along the bottom (LVInsight.treeSVG). Pointing at a node lights its words in the text,
      pointing at a word lights its path in the tree; a click folds a node (its words under a triangle) or opens it, a click
@@ -775,7 +779,7 @@ LV_FILE('frontend/app.js', function () {
       });
     }
     if (S.sim) { const u = simUnit(); h += `<button class="lg-h" data-open="unit" title="분석 메뉴 — 의미 유사도">의미 유사도<i>›</i></button><span class="lg-t">${(u === '문단' ? S.cur.pid != null : S.cur.sid) ? `고른 ${u}과 뜻이 가까운 ${u}일수록 진하게` : `${u}을 하나 고르면 뜻이 가까운 ${u}이 칠해집니다`}</span>`; }
-    if (tlActive()) h += `<span class="lg-t syn-tip"><b>트리 선</b> 낱말 위 선의 색 — 그 낱말이 구문 트리에서 놓인 높이(병렬 안은 그 병렬의 높이) ${LVInsight.PKEY} · 높이가 바뀌는 곳은 색이 이어서 바뀝니다</span>`;
+    if (tlActive()) h += `<span class="lg-t syn-tip"><b>트리 선</b> 낱말 위 선의 색 — 그 낱말이 구문 트리에서 놓인 높이(병렬 안은 그 병렬의 높이) ${LVInsight.PKEY} · 높이가 바뀌는 곳은 색이 이어서 바뀝니다${S.tw ? ' · 물결: 높을수록 두껍게(1.5배 → 0.5배)' : ''}</span>`;
     if (parActive()) h += `<span class="lg-t syn-tip"><b>병렬</b> 나란히 이어진 말 앞의 번호 — 모양은 종류 ${LVInsight.SKEY} · 색은 구문 트리에서의 높이 ${LVInsight.PKEY}</span>`;
     if (synActive()) h += `<span class="lg-t syn-tip"><b>${SYN_SHORT[S.syn]}</b> ${synTip()}</span>`;
     L.innerHTML = h; L.hidden = !h;
@@ -833,7 +837,8 @@ LV_FILE('frontend/app.js', function () {
   // 병렬 구조 shows under the 보기 chosen (품사 or 문장성분): the shape of a number is the kind of 병렬, its colour the height in the 구문 트리
   const parRow = () => { const n = S.par ? parTotal() : 0; return toggle('data-pa="par"', S.par, '병렬 구조', S.par ? `이 글에 ${n ? n + '곳' : '없음'}` : '나란히 이어진 말에 번호', 'W', 0, 'tgPar', '나란히 이어진 절 · 성분 · 구 앞에 번호 — 모양은 병렬의 종류, 색은 구문 트리에서의 높이') + (S.par ? `<div class="pkeys">${LVInsight.SKEY}${LVInsight.PKEY}</div>` : ''); };
   // 구문 트리 선 shows under any 보기: over each word, in the 병렬 lines' track, a 5 px line in the colour of its height in the tree, as the 병렬 numbers
-  const tlRow = () => toggle('data-pa="tl"', S.tl, '구문 트리 선', S.tl ? '선 색 = 구문 트리에서의 높이' : '낱말 위에 높이를 색으로', 'L', !S.doc, 'tgTl', '문장마다 낱말 바로 위, 병렬 선 자리에 굵은 선 — 색은 그 낱말이 구문 트리에서 놓인 높이, 병렬 안에서는 그 병렬의 높이(병렬 번호와 같은 색: 위 빨강 → 아래 보라, 문장에만 딸린 낱말은 회색), 높이가 바뀌는 곳은 색이 그라데이션으로 이어집니다');
+  const tlRow = () => toggle('data-pa="tl"', S.tl, '구문 트리 선', S.tl ? '선 색 = 구문 트리에서의 높이' : '낱말 위에 높이를 색으로', 'L', !S.doc, 'tgTl', '문장마다 낱말 바로 위, 병렬 선 자리에 굵은 선 — 색은 그 낱말이 구문 트리에서 놓인 높이, 병렬 안에서는 그 병렬의 높이(병렬 번호와 같은 색: 위 빨강 → 아래 보라, 문장에만 딸린 낱말은 회색), 높이가 바뀌는 곳은 색이 그라데이션으로 이어집니다')
+    + (S.tl ? toggle('data-pa="tw"', S.tw, '물결', S.tw ? '높을수록 두껍게' : '높이를 두께로도', '⇧L', !S.doc, 'tgTw', '선 두께도 구문 트리의 높이를 따릅니다 — 맨 위가 1.5배(7.5 px), 한 높이 내려갈 때마다 0.25배씩 얇아져 다섯째 높이부터 0.5배(2.5 px). 선의 아래쪽은 그대로 두고 위쪽만 오르내려, 낱말에서 낱말로 물결처럼 이어집니다').replace('class="pr sw"', 'class="pr sw sub"') : '');   // 물결, shown under the line while it is on
   // 겹쳐 보기: one layer at a time over the text, in the colours of the chosen 보기
   const layInfo = k => ({ off: '하나를 골라 본문 위에 겹칩니다.', tree: '성분(주어 · 서술어 …)에 밑줄과 이름, 안긴 절은 안쪽 틀', phrase: '구(명사구 · 동사구 …)는 상자, 절은 바깥 틀',
     attn: S.unit === 'doc' ? '문단이 되돌아보는 문단일수록 진하게' : S.unit === 'para' ? '문장이 되돌아보는 문장일수록 진하게' : '단어가 주의를 두는 단어일수록 진하게' })[k];
@@ -974,6 +979,7 @@ LV_FILE('frontend/app.js', function () {
       case 'sim': return toggleSim();
       case 'par': return setPar(!S.par);
       case 'tl': return setTl(!S.tl);
+      case 'tw': return setTw(!S.tw);
       case 'tree': return setTree(!S.stree);
       case 'full': return toggleFull();
       case 'paged': return togglePaged();
@@ -2145,7 +2151,7 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
     else if (k === 'c') { const cs = ['none', 'pos', 'role']; setColor(cs[(cs.indexOf(S.color) + 1) % cs.length]); }
     else if (k === 'm') toggleSim();
     else if (k === 'w') setPar(!S.par);
-    else if (k === 'l') setTl(!S.tl);
+    else if (k === 'l') { if (e.shiftKey) setTw(!S.tl || !S.tw); else setTl(!S.tl); }   // ⇧L: 물결 (with the line off, the line with 물결)
     else if (k === 'd') setTree(!S.stree);
     else if (k === 'y') { const o = ['off', ...LVInsight.LAYERS.map(x => x[0])]; setSyn(o[(o.indexOf(S.syn) + 1) % o.length]); }
     else if (k === 'f') toggleFocus();
