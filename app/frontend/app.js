@@ -208,7 +208,11 @@ LV_FILE('frontend/app.js', function () {
     if (!b.disabled) b.textContent = dr ? 'Drive에 저장' : '저장';
     b.title = !dr ? 'LinguaVec 파일(.lv)로 내려받거나 Google Drive에 연결해 저장 (Ctrl+S) — 작업은 이 브라우저에 자동 보관됩니다' : on ? 'Drive에 저장하지 않은 변경이 있습니다 (Ctrl+S)' : 'Google Drive에 저장 (Ctrl+S)';
   }
-  function touch() { if (!S.proj) return; S.proj.dirty = true; markDirty(); clearTimeout(saveT); saveT = setTimeout(keepLocal, 700); }
+  // the browser copy is the whole document written out at once, which takes a moment on a long one: while the pen tools
+  // are in hand it waits until the writing has paused (2 s), and never runs in the middle of a line being drawn
+  const inking = () => (document.body.dataset.inktool || 'select') !== 'select';
+  function laterKeep() { if (document.querySelector('#reader .ink-layer path.live')) { saveT = setTimeout(laterKeep, 600); return; } saveT = 0; keepLocal(); }
+  function touch() { if (!S.proj) return; S.proj.dirty = true; markDirty(); clearTimeout(saveT); saveT = setTimeout(laterKeep, inking() ? 2000 : 700); }
   function projData() {
     const p = S.proj; return { app: 'LinguaVec Web', v: 1, title: p.title, source: p.source, created: p.created, saved: p.saved, driveId: p.driveId || null, dirty: !!p.dirty, ann: p.ann, notebook: p.notebook, vocab: p.vocab, tr: p.tr, trp: p.trp || {}, tro: p.tro || {}, trg: p.trg || {}, ai: p.ai, px: p.px || {}, ink: p.ink || null, figs: p.figs || {} };
   }
@@ -2112,6 +2116,10 @@ We read a document, mark a sentence, and return to it later. Color is a reading 
     $('#readerWrap').addEventListener('scroll', openLater, { passive: true }); window.addEventListener('scroll', openLater, { passive: true }); window.addEventListener('resize', openLater);
     document.addEventListener('lvpage', () => { pxLater(); openLater(); });   // a page turned (frontend/pager.js): prepare what is now on screen
     window.addEventListener('beforeunload', () => { clearTimeout(saveT); keepLocal(); });
+    // a phone closes a tab or leaves the browser without beforeunload: keep what is waiting when the page is hidden
+    const flush = () => { if (saveT) { clearTimeout(saveT); saveT = 0; keepLocal(); } };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
   }
   function confirmLeave() { return true; /* local autosave keeps unsaved work; Drive save is explicit */ }
   function onKey(e) {

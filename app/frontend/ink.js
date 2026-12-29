@@ -53,11 +53,15 @@ LV_FILE('frontend/ink.js', function () {
   const tint = (c, a) => `color-mix(in srgb, ${c} ${Math.round(a * 100)}%, transparent)`;
 
   /* ---------- history ---------- */
-  function snap() { const d = ink(); if (!d) return; undoS.push(JSON.stringify(d)); if (undoS.length > 120) undoS.shift(); redoS = []; syncBar(); }
-  function commit() { ctx.touch(); paint(); syncBar(); }
+  // a snapshot shares the pen strokes (they never change once drawn) and copies only the small things that can change in
+  // place (notes, text boxes, marks): writing for a long time no longer copies all the ink at every stroke
+  const clone = d => ({ marks: d.marks.map(m => Object.assign({}, m)), strokes: d.strokes.slice(), notes: d.notes.map(n => Object.assign({}, n)), texts: d.texts.map(t => Object.assign({}, t)) });
+  function snap() { const d = ink(); if (!d) return; undoS.push(clone(d)); if (undoS.length > 120) undoS.shift(); redoS = []; syncBar(); }
+  // full: draw every mark again. A pen line or an erased mark is already right on screen, so those skip the redraw
+  function commit(full) { ctx.touch(); if (full !== false) paint(); syncBar(); }
   const dropEmpty = () => { const d = ink(); if (d) d.texts = d.texts.filter(t => t.t.trim()); };
-  function undo() { if (!undoS.length) return; redoS.push(JSON.stringify(ink())); ctx.proj().ink = JSON.parse(undoS.pop()); dropEmpty(); closePop(); commit(); }
-  function redo() { if (!redoS.length) return; undoS.push(JSON.stringify(ink())); ctx.proj().ink = JSON.parse(redoS.pop()); dropEmpty(); closePop(); commit(); }
+  function undo() { if (!undoS.length) return; redoS.push(clone(ink())); ctx.proj().ink = clone(undoS.pop()); dropEmpty(); closePop(); commit(); }
+  function redo() { if (!redoS.length) return; undoS.push(clone(ink())); ctx.proj().ink = clone(redoS.pop()); dropEmpty(); closePop(); commit(); }
 
   /* ---------- toolbar (top-left of the page) ---------- */
   function buildBar() {
@@ -189,6 +193,15 @@ LV_FILE('frontend/ink.js', function () {
     for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; d += ` Q${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`; }
     const l = pts[pts.length - 1]; return d + ` L${l[0].toFixed(1)} ${l[1].toFixed(1)}`;
   }
+  // the line under the pen: the finished curve is kept as text and only its newest piece is added at each move, so a long
+  // line costs the same at its end as at its start (pathD writes the whole line again, which grows with every point)
+  function livePath(G) {
+    const pts = G.pts, n = pts.length, f = v => v.toFixed(1);
+    if (n < 3) return pathD(pts);
+    if (!G.d) G.d = `M${f(pts[0][0])} ${f(pts[0][1])}`, G.di = 1;
+    for (; G.di < n - 1; G.di++) { const a = pts[G.di], b = pts[G.di + 1]; G.d += ` Q${f(a[0])} ${f(a[1])} ${f((a[0] + b[0]) / 2)} ${f((a[1] + b[1]) / 2)}`; }
+    const l = pts[n - 1]; return G.d + ` L${f(l[0])} ${f(l[1])}`;
+  }
   const toPx = (s, para, fs) => s.p.map(([x, y]) => [x * para.clientWidth, y * fs]);
   function notePos(n, para, fs) {
     if (n.sid != null && n.wi != null) {
@@ -300,7 +313,7 @@ LV_FILE('frontend/ink.js', function () {
       e.preventDefault(); const r = org(para, e.clientX, e.clientY);
       const L = layer(para), sv = $('svg', L);
       sv.insertAdjacentHTML('beforeend', `<path class="live" stroke="${P.c.pen}" stroke-width="${P.w}" stroke-opacity="${P.o}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`);
-      g = { type: 'pen', para, r, pts: [[e.clientX - r.left, e.clientY - r.top]], path: sv.lastElementChild };
+      g = { type: 'pen', para, r, pts: [[e.clientX - r.left, e.clientY - r.top]], path: sv.lastElementChild, d: '' };
       g.path.setAttribute('d', pathD(g.pts));   // ink appears the moment the button goes down
       capture(e); return;
     }
@@ -325,7 +338,7 @@ LV_FILE('frontend/ink.js', function () {
   function onMove(e) {
     if (!g) return;
     if (g.type === 'mark') { const w = wordAt(e.clientX, e.clientY); if (w) { const i = g.all.indexOf(w); if (i >= 0 && i !== g.b) { g.b = i; preview(); } } }
-    else if (g.type === 'pen') { const p = [e.clientX - g.r.left, e.clientY - g.r.top], l = g.pts[g.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 1.5) { g.pts.push(p); g.path.setAttribute('d', pathD(g.pts)); } }
+    else if (g.type === 'pen') { const p = [e.clientX - g.r.left, e.clientY - g.r.top], l = g.pts[g.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 1.5) { g.pts.push(p); g.path.setAttribute('d', livePath(g)); } }
     else if (g.type === 'erase') eraseAt(e.clientX, e.clientY);
     else if (g.type === 'drag') {
       const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
@@ -347,9 +360,12 @@ LV_FILE('frontend/ink.js', function () {
       commit();
     } else if (G.type === 'pen') {
       const fs = fsPx(), W = G.para.clientWidth;   // a press without movement is kept too: it is a dot
-      snap(); d.strokes.push({ id: uid(), pid: +G.para.dataset.pid, c: P.c.pen, w: P.w, o: P.o, p: G.pts.map(([x, y]) => [+(x / W).toFixed(4), +(y / fs).toFixed(3)]) });
-      commit();
-    } else if (G.type === 'erase') { if (G.changed) commit(); }
+      const s = { id: uid(), pid: +G.para.dataset.pid, c: P.c.pen, w: P.w, o: P.o, p: G.pts.map(([x, y]) => [+(x / W).toFixed(4), +(y / fs).toFixed(3)]) };
+      snap(); d.strokes.push(s);
+      // the line drawn is already where it belongs: it becomes the stored stroke as it is, without drawing every mark again
+      if (G.path.isConnected) { G.path.classList.remove('live'); G.path.removeAttribute('class'); G.path.setAttribute('data-ink', 's:' + s.id); G.path.setAttribute('d', pathD(toPx(s, G.para, fs))); commit(false); }
+      else commit();
+    } else if (G.type === 'erase') { if (G.changed) commit(false); }   // what was rubbed out is already off the screen
     else if (G.type === 'drag') {
       const { it } = G;
       if (!G.moved) { if (it.t === 'n') openPop(it.id); return; }
